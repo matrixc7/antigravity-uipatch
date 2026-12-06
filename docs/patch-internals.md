@@ -105,7 +105,7 @@ Electron 的 `app.asar` 采用 Chromium Pickle 封装的定长前导头 + JSON �
 
 ## 4. `main.js` 五处结构化前端汇聚点补丁详解
 
-在提取出的 `548` 个归档条目（`540` 个文件 + `8` 个目录）中，除 `main.js` 外的其余 `539` 个文件保持原厂字节不变，仅对核心包 `main.js`（`2.31.0-1` 为 `11,871,831` → `11,917,108` 字节；`2.35.0-1` / `CL 1028447422` 为 `12,798,818` → `12,844,094` 字节）施加以下 **5 处结构化唯一锚点补丁**（以下括号内符号以 `2.31.0-1` / `CL 1017595969` 构建为例，实际运行期均经 `flexRe()` 与 `matchUnique()` / `resolveUniqueIdentifier()` 自动捕获并容忍折行）：
+在提取出的 `548` 个归档条目（`540` 个文件 + `8` 个目录）中，除 `main.js` 外的其余 `539` 个文件保持原厂字节不变，仅对核心包 `main.js`（`2.31.0-1` 为 `11,871,831` → `11,917,108` 字节；`2.35.0-1` / `CL 1028447422` 为 `12,798,818` → `12,844,094` 字节；`2.38.0-1` / `CL 1035709027` 为 `13,801,621` → `13,846,993` 字节）施加以下 **5 处结构化唯一锚点补丁**（以下括号内符号以 `2.31.0-1` / `CL 1017595969` 构建为例，实际运行期均经 `flexRe()` 与 `matchUnique()` / `resolveUniqueIdentifier()` 自动捕获并容忍折行）：
 
 ### 4.1 补丁 1：`mendel-native-baseline`（`Ola()` 启动预热 + Google 原生基线回退）
 
@@ -130,7 +130,7 @@ Electron 的 `app.asar` 采用 Chromium Pickle 封装的定长前导头 + JSON �
 
 前端除 `MendelExperimentProvider` 外，还存在一套供 `IT(flag)` 与 `JT(flag, defaultInt)` 钩子（如内联生成式 UI 开关 `jetski-generative-ui`、浏览器子代理 `enable-browser-subagent-v2`、附件上限 `max-media-attachments` 等）使用的次级 `getMendelFlags` 包装器。
 
-`PATCH_MENDEL_SERVICE` 通过 `flexRe()` 容忍 Closure Compiler 在 `experimentConfig?\n{experiments:` 等任意词法边界插入的折行，为该包装器补齐了内部 `try/catch` 异常捕获（记录布尔标志 `ok`），并将返回值统一改写为 `__agyNormalizeMendel(__agyResolveExperiments(ok ? x : void 0))`。因此，**主通道与次级通道完全共用同一份 `__agyLastGood` 缓存、同一套“成功空表清缓存 / 失败保留上次可用表”策略以及同一份静态基线**。
+`PATCH_MENDEL_SERVICE` 通过 `flexRe()` 容忍 Closure Compiler 在 `experimentConfig?\n{experiments:` 等任意词法边界插入的折行，为该包装器补齐了内部 `try/catch` 异常捕获，并使用 `__agyRaw` / `__agyOk` / `__agyErr` 无冲突局部变量（避免 `2.38.0-1` 等版本中 Closure 将原 `var` 混淆为 `x` 时与 `let x` 触发重复声明语法错误），将返回值统一改写为 `__agyNormalizeMendel(__agyResolveExperiments(__agyOk ? __agyRaw : void 0))`。因此，**主通道与次级通道完全共用同一份 `__agyLastGood` 缓存、同一套“成功空表清缓存 / 失败保留上次可用表”策略以及同一份静态基线**。
 
 ### 4.3 补丁 3：`mendel-local-overrides`（全通道双向覆盖响应 + `clientStorageFeature` 实时绑定）
 
@@ -141,10 +141,10 @@ Electron 的 `app.asar` 采用 Chromium Pickle 封装的定长前导头 + JSON �
 | 结构锚点标识 | 原版代码特征（`2.31` 符号） | 补丁改写逻辑与作用 |
 |---|---|---|
 | `syncBool`（主锚点） | `function Hi(a,b){return(a=a.experiments[b])?!a.disabled:!1}` | 外包 `__agyOvr(b, ...)`，使同步布尔读取优先采纳本地覆盖值 |
-| `reactiveBool` | `Ii` 内 `jh(a.stateProvider,d=>(d=d[b])?!d.disabled:!1)` | 外包 `__agyOvr(b, ...)`，使全部 `Ii()` / `CKc()` 响应式布尔流实时响应覆盖（不篡改 `stateProvider` 基线字典） |
+| `reactiveBool` | `2.31`–`2.37` 去虚化函数 `jh(a.stateProvider,...)`，或 `2.38+` 类方法 `getExperimentEnabledProvider(a)` 内 `ci(this.stateProvider,c=>(c=c[a])?!c.disabled:!1)` | 通过带反向引用的统一结构正则捕获接收者与变量名并外包 `__agyOvr(...)`，使全部响应式布尔流实时响应覆盖（不篡改 `stateProvider` 基线字典） |
 | `flagOverrideSync` | `Tla` 构造器内 `this.flagOverrideSync=new Mla(...)` | 记录 `globalThis.__agyLsClient = __agySelf.lsClient`（供遥测指示器增量拉取统计），注册刷新回调至 `this.__agyDisposeNotifier`，包装 `this.flagOverrideSync.set(m)` 使其在入队 RPC 前同步调用 `__agySetOvrMap(m)` 触发即时通知，并在 best-effort RPC 前后刷新 `stateProvider`（内层 `try/catch` 吞掉预期的 `permission_denied`） |
 | `providerDispose` | `Tla.prototype.dispose()` | 在释放 `stateProvider` 前自动调用 `this.__agyDisposeNotifier()`，避免多实例重建时残留回调 |
-| `secondaryBool` | `var IT=a=>(a=NMb(a))?!a.disabled:!1,` | 外包 `__agyOvr(a, ...)`（保持左值先执行 `NMb(a)` 以遵守 React Hooks 顺序规则），使次级通道布尔读取同样响应本地覆盖 |
+| `secondaryBool` | `2.31`–`2.37` `var IT=a=>(a=NMb(a))?!a.disabled:!1,`，或 `2.38+` 含作用域查询 `var mN=a=>{var b=btb(),c=oLb(a);return(a=b?b[a]:c)?!a.disabled:!1};`（与 `nN` 间可隔 `pLb`） | 双形态合并断言唯一命中 `1` 次，在全部 React Hooks 执行完毕后外包 `__agyOvr(...)`（遵守 Hooks 调用顺序规则），使次级通道布尔读取同样响应本地覆盖 |
 | `storageInit` | `async function hhd(a){...}` | 通过函数头跳板外包 `__agyBindStorage(await __agyRawStorageInit(a))`：在 `storageService` 初始化完成后立即同步当前 `customFlagOverrides`、执行一次性同源旧 `localStorage` 迁移、首次未设置时默认写入 `contextUsageIndicatorEnabled = "true"`（用户手动关闭后永久保留），并订阅 `storageService.onDidChange`（涵盖本地拨动、`Reset overrides` 及跨窗口 `nativeStorage.onChanged` 广播） |
 
 ### 4.4 补丁 4：`flag-picker-scrollable`（`Developer` 面板向上可滚动开关选择器）
@@ -166,16 +166,16 @@ Electron 的 `app.asar` 采用 Chromium Pickle 封装的定长前导头 + JSON �
 3. 截取函数体后检查内部是否包含额外的 `function <name>(` 声明，若命中则判定边界异常并中止。
 该设计面向当前已验证的编译组件结构（非通用 JS 词法解析器），若未来上游组件结构发生较大变化，升级时以显式退出码 `3` 提示适配新锚点。
 
-### 4.5 补丁 5：`context-usage-indicator`（`buildBindings` 洁净室上下文容量与双层推理遥测指示器）
+### 4.5 补丁 5：`context-usage-indicator`（洁净室上下文容量与双层推理遥测指示器）
 
-在 `antigravity 2.30+` 外部发行包中，Google 在入口自执行调用的 `buildBindings` 字面量（`})({autonomousMode:...`）内将 `contextUsageIndicator` 置为了 `void 0`，使原版组件被 Closure Compiler Tree-Shake 剔除、设置项被压入 `deniedSettings`。然而上游宿主仍完整保留了设置过滤逻辑（`!!bA()?.contextUsageIndicator`）、输入框底栏挂载点（`B.createElement(sj, { conversationId: d })`）以及后端 `language_server` 的会话上下文与轨迹遥测数据。
+在 `antigravity 2.30`–`2.37` 外部发行包中，Google 在入口自执行调用的 `buildBindings` 字面量（`})({autonomousMode:...`）内将 `contextUsageIndicator` 置为了 `void 0`，使原版组件被 Closure Compiler Tree-Shake 剔除；自 `2.38.0-1` 起，上游直接在主包内联了基础版原生组件（如 `Lyd({conversationId})`），`buildBindings.contextUsageIndicator: void 0` 转为不再被读取的空字段（全文件 `.contextUsageIndicator` 命中为 `0`），同时移除了 `enable-context-usage-indicator` 门控开关。
 
-`PATCH_CONTEXT_INDICATOR` 采用 **100% 洁净室原创代码**（不拷贝 `2.29` 任何闭源字节），由三部分组成：
+`PATCH_CONTEXT_INDICATOR` 采用 **100% 洁净室原创代码**（不拷贝 `2.29` 任何闭源字节），由以下部分组成：
 
-1. **顶层键值扫描与三模式升级策略（`--indicator-mode`）**：
-   - 通过 `js.indexOf('{', slotMatch.index)` 动态定位 `buildBindings` 对象起始花括号（避免 `})\n({autonomousMode:` 折行造成定长偏移错位），再由 `findTopLevelObjectProperty()` 精确定位顶层唯一 `contextUsageIndicator:` 属性的值区间（扫描至该属性值结束即立刻返回，避开后方字母序属性 `getAppVariant` 函数体内的正则字面量；同时避开内嵌 ElkJS/GWT 闭包内的局部同名短符号）；
-   - 默认 **`custom` 模式**：无论上游为 `void 0` 还是简单原生实现均挂载增强组件 `__AgyContextIndicator`；若未来某版上游**同时**恢复非空原生实现并重构了内部会话 Hook，脚本自动安全退让保留上游原生实现（`native-fallback`），绝不阻断 `pacman -Syu` 同步；若上游仍为 `void 0` 而锚点失配，则严格以退出码 `3` 故障闭合中止；
-   - 另支持 **`polyfill` 模式**（仅在 `void 0` 时注入，上游有原生实现时直接旁路）与 **`stock` 模式**（保持原厂不变）。
+1. **双形态定位与三模式升级策略（`--indicator-mode`）**：
+   - **`2.38+` 内联原生形态**：当全文件不存在 `.contextUsageIndicator` 读取且唯一命中 `contextUsageIndicator:<enabled>&&<cid>?<R>.createElement(<Native>,{conversationId:<cid>}):void 0` 时，将其判定为已含上游原生实现（`isStripped = false`）。在默认 **`custom` 模式** 下，于顶层 `function <Native>({conversationId:...}){` 声明前插入模块级单例 `var __agyCtxBinding = (function(){...})();`（保证跨渲染组件引用稳定，避免反复卸载重挂载），并将调用点替换为 `__agyCtxBinding.Indicator`（状态记为 `enhanced-override`；注意会替换原生浮层中的配额区块）；若内部会话 Hook 失配则安全退让保留原生组件（`native-fallback`）；在 **`polyfill` / `stock` 模式** 下分别返回 `native-bypassed` / `stock-native` 并原样保留上游原生组件。
+   - **`2.31`–`2.37` `buildBindings` 插槽形态**：通过 `js.indexOf('{', slotMatch.index)` 动态定位 `buildBindings` 对象起始花括号（避免 `})\n({autonomousMode:` 折行造成定长偏移错位），再由 `findTopLevelObjectProperty()` 精确定位顶层唯一 `contextUsageIndicator:` 属性的值区间（扫描至该属性值结束即立刻返回，避开后方字母序属性 `getAppVariant` 函数体内的正则字面量；同时避开内嵌 ElkJS/GWT 闭包内的局部同名短符号）。
+   - 三种模式语义在两代结构下保持一致：**`custom`**（默认，挂载或覆写为增强组件 `__AgyContextIndicator`，上游有原生且内部 Hook 变更时安全退让）、**`polyfill`**（仅在上游为 `void 0` 时注入，有原生实现时直接旁路）与 **`stock`**（保持原厂不变）。
 
 2. **动态符号解析、样式隔离与增量元数据通道**：
    - 会话状态订阅 Hook（`$B`）、Protobuf 枚举命名空间（`I.TokenType` / `I.CortexStepStatus`）、React 命名空间（`B`）、`ReactDOM.createPortal`（`nw`）及 `getCascadeTrajectoryGeneratorMetadata` 请求构造器（`Wb` / `dia`）全部通过 `(?<![A-Za-z0-9_$])` 边界锚点动态捕获（避免 `\b` 在 `$` 前缀标识符处失效或无左边界引发二次回溯）；

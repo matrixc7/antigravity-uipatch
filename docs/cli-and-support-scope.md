@@ -104,7 +104,7 @@ node antigravity_uipatch.mjs verify
 
 ### 2.2 内嵌实验开关全景静态扫描（`tools/inspect_flags.mjs`）
 
-无需解压落盘，直接从 `language_server` 内存提取 `main.js`、经 `flexRe()` 自动解析当前构建压缩后的读取器符号，列出本机客户端的全部 `customFlag` 门控关系与直读 / 次级 Mendel 调用点（以 `2.35.0-1` 为例：共 **106 个 `customFlag`** 与 **28 处直读 / 次级 Mendel 字面量调用点，按 `reader+key` 去重后为 25 组、覆盖 23 个唯一实验键**；耗时约 `0.1s`）：
+无需解压落盘，直接从 `language_server` 内存提取 `main.js`、经 `flexRe()` 自动解析当前构建压缩后的读取器符号（兼容 `2.31`–`2.37` 自由函数与 `2.38+` 原型方法 / 作用域 Hook 及 `$` 前缀符号），列出本机客户端的全部 `customFlag` 门控关系与直读 / 次级 Mendel 调用点（以 `2.38.0-1` 为例：共 **117 个 `customFlag`** 与 **33 处直读 / 次级 Mendel 字面量调用点，按 `reader+key` 去重后为 29 组、覆盖 27 个唯一实验键**；耗时约 `0.1s`）：
 
 ```bash
 node tools/inspect_flags.mjs
@@ -145,7 +145,7 @@ node --test tests/
 
 ### 3.2 已知运行边界
 
-1. **前端入口解锁不替代云端专有服务或其余已被编译期剥离的专有组件**：部分 Google 内部专用开关（CitC、ABFS、Critique 等）因缺少云端后端权限无法工作；在 `2.30+`（截至实测 `2.35.0-1`）外部包中被置为 `buildBindings: void 0` 的三项组件里，**`contextUsageIndicator` 已由本工具挂载增强组件完整恢复**，其余两项（`enable-code-search-palette` 与 `enable-enhanced-file-viewer`）因无实现代码仍不会生效。
+1. **前端入口解锁不替代云端专有服务或其余已被编译期剥离的专有组件**：部分 Google 内部专用开关（CitC、ABFS、Critique 等）因缺少云端后端权限无法工作；在 `2.30+` 外部包中 `buildBindings` 置为 `void 0` 的三项组件里，**`contextUsageIndicator` 已在 `2.38.0-1` 由上游转为内联原生实现，本工具默认以增强组件 `__AgyContextIndicator` 覆写（`2.31`–`2.37` 则填充原插槽）**，其余两项（`enable-code-search-palette` 与 `enable-enhanced-file-viewer`）因无实现代码仍不会生效。
 2. **请勿在启用状态下直接删除外置 UI 目录**：当启动环境仍带有 `AGY_UI_BUNDLE` 时，若手动删空 `~/.local/share/antigravity-externalui`，`language_server` 会因目录缺失返回 `HTTP 500`。清理目录前请先移除环境变量或运行 `restore`。
 3. **多 Hook 的执行顺序与还原边界**：本工具采用尾部追加式重打包，因此与其他修改 `app.asar` 的 Hook 在其之后运行时可无损共存。但若在本工具之后又有第三方工具改写了别的条目，`restore` 的字节级配对会判定失配并拒绝还原（保护行为）——此时请重装 `antigravity` 后再 `install`。
 4. **`verify` 的校验范围与实时进程提示**：`verify` 强制校验 `app.asar` 钩子、配对备份与外置 UI 包完整性（若 `.desktop` 中显式配置了 `AGY_UI_BUNDLE`，同时校验该路径可达；未配置 `.desktop` 不视为错误）；若后台已有旧 `language_server` 进程在运行，`live proc` 行会显示当前进程是否已挂载 `--web_bundle_path`。
@@ -161,14 +161,14 @@ node --test tests/
 | 项目 | 状态 |
 |---|---|
 | 平台 | Linux x86-64（已实测验证） |
-| Antigravity | 当前 `main` 主线适用 `>= 2.31.0`（已实测 `2.31.0-1` / `CL 1017595969` 至 `2.35.0-1` / `CL 1028447422`，Electron `44.9.1`；实际兼容性以只读 `self-test` 为准，旧版本请切换至仓库相近 Tag） |
+| Antigravity | 当前 `main` 主线适用 `>= 2.31.0`（已实测 `2.31.0-1` / `CL 1017595969` 至 `2.38.0-1` / `CL 1035709027`，Electron `44.9.1`；实际兼容性以只读 `self-test` 为准，旧版本请切换至仓库相近 Tag） |
 | Node.js | `>= 18`（仅使用内置标准库 API） |
 | 运行依赖 | 仅 Node.js 标准库，无第三方 npm 依赖 |
 
 ### 4.2 补丁对象与前端结构
 
 - 仅替换 ASAR 中的固定普通打包条目 `dist/languageServer.js`；绝不修改 `language_server` 二进制。
-- 5 处前端补丁经 `flexRe()` 依赖当前已验证的结构签名（自动捕获 Closure Compiler 重命名的局部变量与函数名，并容忍约 500 列处的任意词法边界换行）。若上游改动了目标函数的真实语法结构导致匹配数不为 `1`，工具会 fail-closed 退出（退出码 `3`）；唯一例外是当未来上游在 `buildBindings` 中已恢复非空原生 `contextUsageIndicator` 且同时重构了内部会话 Hook 时，默认 `custom` 模式会安全退让保留上游原生组件。
+- 5 处前端补丁经 `flexRe()` 依赖当前已验证的结构签名（自动捕获 Closure Compiler 重命名的局部变量与函数名，并容忍约 500 列处的任意词法边界换行）。若上游改动了目标函数的真实语法结构导致匹配数不为 `1`，工具会 fail-closed 退出（退出码 `3`）；唯一例外是当上游已提供原生 `contextUsageIndicator`（`buildBindings` 非空或 `2.38+` 内联原生组件）且同时重构了内部会话 Hook 时，默认 `custom` 模式会安全退让保留上游原生组件。
 - 底部开关选择器组件（`EGb()`）采用“严格结构扫描 + 嵌套 `function` 声明安全网”：遇到注释（`//`、`/*`）或无法明确判定为除法的 `/` 一律拒绝。该扫描器并非完整 JS 词法解析器，仅面向当前已验证的编译组件结构设计。
 
 ### 4.3 ASAR / ZIP 格式范围

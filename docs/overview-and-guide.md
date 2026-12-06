@@ -95,7 +95,7 @@ Antigravity 桌面端并非单一进程，而是由职责分离的**三层结构
 
 ## 2. 上下文容量与推理遥测面板（`Context & Inference Indicator`）读数指南与设计解惑
 
-在 `antigravity 2.30+`（截至实测 `2.35.0-1` 仍如此）外部发行版中，Google 将入口插槽 `buildBindings.contextUsageIndicator` 置为了 `void 0` 并剔除了原版组件代码。本工具挂载了增强指示器组件 `__AgyContextIndicator`，在输入框右下角提供上下文占用圆环与推理速率展示（同时自动恢复 `Settings -> Appearance -> Chat Layout -> Context and Quota Indicator` 外观开关）。
+在 `antigravity 2.30`–`2.37` 外部发行版中，Google 将入口插槽 `buildBindings.contextUsageIndicator` 置为了 `void 0` 并剔除了原版组件代码；自 `2.38.0-1` 起，上游内置了基础版原生组件（展示圆环百分比、基础两段占用条，以及非企业账号 `showModelUsage` 下的配额区块）并移除了 `enable-context-usage-indicator` 门控。本工具在默认 `custom` 模式下挂载增强指示器组件 `__AgyContextIndicator`（`2.31`–`2.37` 写入 `buildBindings` 插槽，`2.38+` 覆写内联原生渲染点，注意会替换原生浮层中的配额区块），在输入框右下角提供上下文占用圆环与推理速率展示；若希望保留 `2.38+` 原生指示器，可在安装或同步时传入 `--indicator-mode polyfill` 或 `--indicator-mode stock`。
 
 ### 2.1 面板结构一览与二维正交矩阵设计
 

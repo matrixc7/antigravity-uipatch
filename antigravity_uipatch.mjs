@@ -1064,10 +1064,10 @@ export const PATCH_MENDEL_SERVICE = {
     const m = matchUnique(js, this.anchor, 'PATCH_MENDEL_SERVICE');
     const [fullMatch, wrapFn, clientParam, vVar, wVar, , pbCreate, reqSchema] = m;
     const replacement =
-      `getMendelFlags:async()=>${wrapFn}(async ${clientParam}=>{var ${vVar}=e,${wVar}=e;let x,ok=!1;` +
-      `try{try{x=${wVar}(await ${vVar}(${clientParam}.getMendelFlags(${pbCreate}(${reqSchema},{})))).experimentConfig?.experiments;ok=!0}` +
-      `catch(err){console.error("Failed to fetch Mendel flags (secondary)",err)}}finally{${vVar}()}` +
-      `return{experimentConfig:{experiments:__agyNormalizeMendel(__agyResolveExperiments(ok?x:void 0))}}})`;
+      `getMendelFlags:async()=>${wrapFn}(async ${clientParam}=>{var ${vVar}=e,${wVar}=e;let __agyRaw,__agyOk=!1;` +
+      `try{try{__agyRaw=${wVar}(await ${vVar}(${clientParam}.getMendelFlags(${pbCreate}(${reqSchema},{})))).experimentConfig?.experiments;__agyOk=!0}` +
+      `catch(__agyErr){console.error("Failed to fetch Mendel flags (secondary)",__agyErr)}}finally{${vVar}()}` +
+      `return{experimentConfig:{experiments:__agyNormalizeMendel(__agyResolveExperiments(__agyOk?__agyRaw:void 0))}}})`;
     return js.replace(fullMatch, () => replacement);
   },
 };
@@ -1086,10 +1086,10 @@ export const PATCH_MENDEL_OVERRIDES = {
   ),
   apply(js) {
     const [syncFull, syncFn] = matchUnique(js, this.anchor, 'PATCH_MENDEL_OVERRIDES:syncBool');
-    const [reactiveFull, mapFn] = matchUnique(
+    const [reactiveFull, cacheVar, mapFn, recv, stateVar, flagVar] = matchUnique(
       js,
       flexRe(
-        String.raw`c \|\| \( c = ([A-Za-z0-9_$]+) \( a \. stateProvider , d => \( d = d \[ b \] \) \? ! d \. disabled : !1 \) , a \. experimentEnabledProviders \. set \( b , c \) \) ;`
+        String.raw`(?<![A-Za-z0-9_$])([A-Za-z0-9_$]+) \|\| \( \1 = ([A-Za-z0-9_$]+) \( (this|[A-Za-z0-9_$]+) \. stateProvider , ([A-Za-z0-9_$]+) => \( \4 = \4 \[ ([A-Za-z0-9_$]+) \] \) \? ! \4 \. disabled : !1 \) , \3 \. experimentEnabledProviders \. set \( \5 , \1 \) \) ;`
       ),
       'PATCH_MENDEL_OVERRIDES:reactiveBool'
     );
@@ -1107,13 +1107,42 @@ export const PATCH_MENDEL_OVERRIDES = {
       ),
       'PATCH_MENDEL_OVERRIDES:providerDispose'
     );
-    const [secFull, secFn, secHook] = matchUnique(
-      js,
-      flexRe(
-        String.raw`var\s+([A-Za-z0-9_$]+) = a => \( a = ([A-Za-z0-9_$]+) \( a \) \) \? ! a \. disabled : !1 , (?=[A-Za-z0-9_$]+ = \( a , b \) => \{ var\s+c = \2 \( a \))`
+    const legacySecHits = [
+      ...js.matchAll(
+        flexRe(
+          String.raw`var\s+([A-Za-z0-9_$]+) = a => \( a = ([A-Za-z0-9_$]+) \( a \) \) \? ! a \. disabled : !1 , (?=[A-Za-z0-9_$]+ = \( a , b \) => \{ var\s+c = \2 \( a \))`,
+          'g'
+        )
       ),
-      'PATCH_MENDEL_OVERRIDES:secondaryBool'
-    );
+    ];
+    const scopedSecHits = [
+      ...js.matchAll(
+        flexRe(
+          String.raw`var\s+([A-Za-z0-9_$]+) = ([A-Za-z0-9_$]+) => \{ var\s+([A-Za-z0-9_$]+) = ([A-Za-z0-9_$]+) \( \) , ([A-Za-z0-9_$]+) = ([A-Za-z0-9_$]+) \( \2 \) ; return \( \2 = \3 \? \3 \[ \2 \] : \5 \) \? ! \2 \. disabled : !1 \} ([;,]) (?=(?:function\s+[A-Za-z0-9_$]+ \( [^)]* \) \{ [^}]* parseInt [^}]* \} var\s+)?[A-Za-z0-9_$]+ = \( [A-Za-z0-9_$]+ , [A-Za-z0-9_$]+ \) => \{ var\s+[A-Za-z0-9_$]+ = \4 \( \) , [A-Za-z0-9_$]+ = \6 \()`,
+          'g'
+        )
+      ),
+    ];
+    const totalSecHits = legacySecHits.length + scopedSecHits.length;
+    if (totalSecHits !== 1) {
+      throw new PatchError(
+        `PATCH_MENDEL_OVERRIDES:secondaryBool anchor mismatch: expected 1 occurrence, found ${totalSecHits}`,
+        3
+      );
+    }
+    let secFull;
+    let secReplacement;
+    if (legacySecHits.length === 1) {
+      const [full, secFn, secHook] = legacySecHits[0];
+      secFull = full;
+      secReplacement = `var ${secFn}=a=>__agyOvr(a,(a=${secHook}(a))?!a.disabled:!1),`;
+    } else {
+      const [full, secFn, secArg, scopeVar, scopeFn, resVar, secHook, secTerm] = scopedSecHits[0];
+      secFull = full;
+      secReplacement =
+        `var ${secFn}=${secArg}=>{var ${scopeVar}=${scopeFn}(),${resVar}=${secHook}(${secArg});` +
+        `return __agyOvr(${secArg},(${secArg}=${scopeVar}?${scopeVar}[${secArg}]:${resVar})?!${secArg}.disabled:!1)}${secTerm}`;
+    }
     const [storageFull, storageInitFn] = matchUnique(
       js,
       flexRe(
@@ -1129,7 +1158,7 @@ export const PATCH_MENDEL_OVERRIDES = {
     out = out.replace(
       reactiveFull,
       () =>
-        `c||(c=${mapFn}(a.stateProvider,d=>__agyOvr(b,(d=d[b])?!d.disabled:!1)),a.experimentEnabledProviders.set(b,c));`
+        `${cacheVar}||(${cacheVar}=${mapFn}(${recv}.stateProvider,${stateVar}=>__agyOvr(${flagVar},(${stateVar}=${stateVar}[${flagVar}])?!${stateVar}.disabled:!1)),${recv}.experimentEnabledProviders.set(${flagVar},${cacheVar}));`
     );
     out = out.replace(
       syncPropFull,
@@ -1151,10 +1180,7 @@ export const PATCH_MENDEL_OVERRIDES = {
         `dispose(){try{this.__agyDisposeNotifier&&this.__agyDisposeNotifier();this.__agyDisposeNotifier=null}catch{}` +
         `${stopPollFn}(this);this.stateProvider.dispose();`
     );
-    out = out.replace(
-      secFull,
-      () => `var ${secFn}=a=>__agyOvr(a,(a=${secHook}(a))?!a.disabled:!1),`
-    );
+    out = out.replace(secFull, () => secReplacement);
     out = out.replace(
       storageFull,
       () =>
@@ -2252,24 +2278,56 @@ export const PATCH_CONTEXT_INDICATOR = {
         2
       );
     }
-    const slotMatch = matchUnique(js, this.anchor, 'PATCH_CONTEXT_INDICATOR:buildBindings');
-    const objOpen = js.indexOf('{', slotMatch.index); // points to `{` in `})({autonomousMode:`
-    if (objOpen === -1 || objOpen >= slotMatch.index + slotMatch[0].length) {
-      throw new PatchError('PATCH_CONTEXT_INDICATOR: missing opening brace for buildBindings', 3);
-    }
-    const { valueStart, valueEnd } = findTopLevelObjectProperty(
-      js,
-      objOpen,
-      'contextUsageIndicator'
-    );
-    const rawValue = js.slice(valueStart, valueEnd).trim();
-    if (!rawValue) {
-      throw new PatchError('PATCH_CONTEXT_INDICATOR: empty contextUsageIndicator value', 3);
-    }
-    if (rawValue.includes('__AgyContextIndicator')) {
+    if (js.includes('__agyCtxBinding')) {
       throw new PatchError('PATCH_CONTEXT_INDICATOR: contextUsageIndicator is already patched', 3);
     }
-    const isStripped = rawValue === 'void 0' || rawValue === 'undefined' || rawValue === 'null';
+
+    // Antigravity 2.38+ ships an inline native indicator component (`Lyd`) and
+    // leaves `buildBindings.contextUsageIndicator: void 0` unread (zero
+    // `.contextUsageIndicator` lookups). Detect the inline render site first so
+    // `custom` overrides the live component while `polyfill`/`stock` preserve it.
+    const hasBindingsReader = /\.\s*contextUsageIndicator\b/.test(js);
+    const inlineRenderHits = hasBindingsReader
+      ? []
+      : [
+          ...js.matchAll(
+            flexRe(
+              String.raw`contextUsageIndicator : ([A-Za-z0-9_$]+) && ([A-Za-z0-9_$]+) \? ([A-Za-z0-9_$]+) \. createElement \( ([A-Za-z0-9_$]+) , \{ conversationId : \2 \} \) : void\s+0`,
+              'g'
+            )
+          ),
+        ];
+    if (inlineRenderHits.length > 1) {
+      throw new PatchError(
+        `PATCH_CONTEXT_INDICATOR:inlineRender anchor mismatch: expected 1 occurrence, found ${inlineRenderHits.length}`,
+        3
+      );
+    }
+    const inlineHit = inlineRenderHits.length === 1 ? inlineRenderHits[0] : null;
+
+    let valueStart = -1;
+    let valueEnd = -1;
+    let isStripped = false;
+    if (!inlineHit) {
+      const slotMatch = matchUnique(js, this.anchor, 'PATCH_CONTEXT_INDICATOR:buildBindings');
+      const objOpen = js.indexOf('{', slotMatch.index); // points to `{` in `})({autonomousMode:`
+      if (objOpen === -1 || objOpen >= slotMatch.index + slotMatch[0].length) {
+        throw new PatchError('PATCH_CONTEXT_INDICATOR: missing opening brace for buildBindings', 3);
+      }
+      ({ valueStart, valueEnd } = findTopLevelObjectProperty(
+        js,
+        objOpen,
+        'contextUsageIndicator'
+      ));
+      const rawValue = js.slice(valueStart, valueEnd).trim();
+      if (!rawValue) {
+        throw new PatchError('PATCH_CONTEXT_INDICATOR: empty contextUsageIndicator value', 3);
+      }
+      if (rawValue.includes('__AgyContextIndicator')) {
+        throw new PatchError('PATCH_CONTEXT_INDICATOR: contextUsageIndicator is already patched', 3);
+      }
+      isStripped = rawValue === 'void 0' || rawValue === 'undefined' || rawValue === 'null';
+    }
 
     if (indicatorMode === 'stock') {
       return { code: js, noop: true, mode: isStripped ? 'stock-empty' : 'stock-native' };
@@ -2280,7 +2338,19 @@ export const PATCH_CONTEXT_INDICATOR = {
 
     let symbols;
     let genSliceEdit = null;
+    let inlineDeclIndex = -1;
     try {
+      if (inlineHit) {
+        const escNative = inlineHit[4].replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const declMatch = matchUnique(
+          js,
+          flexRe(
+            String.raw`(?<![A-Za-z0-9_$])function\s+${escNative} \( \{ conversationId : [A-Za-z0-9_$]+ \} \) \{`
+          ),
+          'PATCH_CONTEXT_INDICATOR:inlineNativeDecl'
+        );
+        inlineDeclIndex = declMatch.index;
+      }
       const [, useConvStateSym] = matchUnique(
         js,
         flexRe(
@@ -2346,7 +2416,20 @@ export const PATCH_CONTEXT_INDICATOR = {
     }
 
     const injected = buildContextIndicatorSource(symbols);
-    const edits = [{ start: valueStart, end: valueEnd, text: injected }];
+    let edits;
+    if (inlineHit) {
+      const [fullRender, enabledVar, convVar, createElNs] = inlineHit;
+      edits = [
+        { start: inlineDeclIndex, end: inlineDeclIndex, text: `var __agyCtxBinding=${injected};` },
+        {
+          start: inlineHit.index,
+          end: inlineHit.index + fullRender.length,
+          text: `contextUsageIndicator:${enabledVar}&&${convVar}?${createElNs}.createElement(__agyCtxBinding.Indicator,{conversationId:${convVar}}):void 0`,
+        },
+      ];
+    } else {
+      edits = [{ start: valueStart, end: valueEnd, text: injected }];
+    }
     if (genSliceEdit) edits.push(genSliceEdit);
     edits.sort((a, b) => b.start - a.start);
     let code = js;

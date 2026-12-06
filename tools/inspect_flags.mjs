@@ -89,14 +89,21 @@ export function parseFrontendFlags(js) {
   //    from their structural definitions in `main.js`, with legacy symbol fallbacks
   //    for minimal synthetic test snippets).
   const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const identPrefix = (s) => `(?<![A-Za-z0-9_$])${escapeRe(s)}`;
   const syncSym =
     flexRe(
       String.raw`function\s+([A-Za-z0-9_$]+) \( a , b \) \{ return \( a = a \. experiments \[ b \] \) \? ! a \. disabled : !1 \}`
     ).exec(js)?.[1] ?? 'jj';
-  const reactSym =
-    flexRe(
-      String.raw`function\s+([A-Za-z0-9_$]+) \( a , b \) \{ var\s+c = a \. experimentEnabledProviders \. get \( b \) ;`
-    ).exec(js)?.[1] ?? 'kj';
+  const reactFnSym = flexRe(
+    String.raw`function\s+([A-Za-z0-9_$]+) \( a , b \) \{ var\s+c = a \. experimentEnabledProviders \. get \( b \) ;`
+  ).exec(js)?.[1];
+  const reactMethodSym = reactFnSym
+    ? null
+    : flexRe(
+        String.raw`(?<![A-Za-z0-9_$])([A-Za-z0-9_$]+) \( ([A-Za-z0-9_$]+) \) \{ var\s+[A-Za-z0-9_$]+ = this \. experimentEnabledProviders \. get \( \2 \) ;`
+      ).exec(js)?.[1];
+  const reactSym = reactFnSym ?? reactMethodSym ?? 'kj';
+  const reactIsMethod = Boolean(reactMethodSym);
   const strSym =
     flexRe(
       String.raw`function\s+([A-Za-z0-9_$]+) \( a \) \{ var\s+b = [A-Za-z0-9_$]+ \( \) , c = b \. experimentStringProviders \. get \( a \) ;`
@@ -104,12 +111,23 @@ export function parseFrontendFlags(js) {
   const hookSym =
     flexRe(
       String.raw`(?:var|const|let)\s+([A-Za-z0-9_$]+) = a => \{ var\s+b = ${escapeRe(reactSym)} \(`
-    ).exec(js)?.[1] ?? 'IX';
-  const secMatch = flexRe(
+    ).exec(js)?.[1] ??
+    (reactIsMethod
+      ? flexRe(
+          String.raw`(?:var|const|let)\s+([A-Za-z0-9_$]+) = ([A-Za-z0-9_$]+) => \{ var\s+[A-Za-z0-9_$]+ = [A-Za-z0-9_$]+ \( \) , ([A-Za-z0-9_$]+) ; if \( [A-Za-z0-9_$]+ \) var\s+([A-Za-z0-9_$]+) = void\s+0 ; else [A-Za-z0-9_$]+ : \{ try \{ \4 = [A-Za-z0-9_$]+ \( \) ; break\s+[A-Za-z0-9_$]+ \} catch \{ \} \4 = void\s+0 \} var\s+[A-Za-z0-9_$]+ = \( \3 = \4 \) == null \? void\s+0 : \3 \. ${escapeRe(reactSym)} \( \2 \)`
+        ).exec(js)?.[1]
+      : null) ??
+    'IX';
+  const legacySecMatch = flexRe(
     String.raw`var\s+([A-Za-z0-9_$]+) = a => \( a = ([A-Za-z0-9_$]+) \( a \) \) \? ! a \. disabled : !1 , ([A-Za-z0-9_$]+) = \( a , b \) => \{ var\s+c = \2 \( a \)`
   ).exec(js);
-  const secBoolSym = secMatch?.[1] ?? 'FS';
-  const secIntSym = secMatch?.[3] ?? 'GS';
+  const scopedSecMatch = legacySecMatch
+    ? null
+    : flexRe(
+        String.raw`var\s+([A-Za-z0-9_$]+) = ([A-Za-z0-9_$]+) => \{ var\s+([A-Za-z0-9_$]+) = ([A-Za-z0-9_$]+) \( \) , ([A-Za-z0-9_$]+) = ([A-Za-z0-9_$]+) \( \2 \) ; return \( \2 = \3 \? \3 \[ \2 \] : \5 \) \? ! \2 \. disabled : !1 \} [;,] (?:function\s+[A-Za-z0-9_$]+ \( [^)]* \) \{ [^}]* parseInt [^}]* \} var\s+)?([A-Za-z0-9_$]+) = \( [A-Za-z0-9_$]+ , [A-Za-z0-9_$]+ \) => \{ var\s+[A-Za-z0-9_$]+ = \4 \( \) , [A-Za-z0-9_$]+ = \6 \(`
+      ).exec(js);
+  const secBoolSym = legacySecMatch?.[1] ?? scopedSecMatch?.[1] ?? 'FS';
+  const secIntSym = legacySecMatch?.[3] ?? scopedSecMatch?.[7] ?? 'GS';
 
   const mendel = [];
   const seenMendel = new Set();
@@ -120,26 +138,27 @@ export function parseFrontendFlags(js) {
     mendel.push({ reader, flag });
   };
 
-  for (const m of js.matchAll(
-    new RegExp(`\\b${escapeRe(reactSym)}\\s*\\(\\s*[A-Za-z0-9_$]+(?:\\(\\))?\\s*,\\s*"([^"]+)"\\s*\\)`, 'g')
-  )) {
+  const reactCallRe = reactIsMethod
+    ? new RegExp(`(?:\\?\\.|\\.)\\s*${escapeRe(reactSym)}\\s*\\(\\s*"([^"]+)"\\s*\\)`, 'g')
+    : new RegExp(`${identPrefix(reactSym)}\\s*\\(\\s*[A-Za-z0-9_$]+(?:\\(\\))?\\s*,\\s*"([^"]+)"\\s*\\)`, 'g');
+  for (const m of js.matchAll(reactCallRe)) {
     pushMendel(`${reactSym} (reactive bool)`, m[1]);
   }
-  for (const m of js.matchAll(new RegExp(`\\b${escapeRe(hookSym)}\\s*\\(\\s*"([^"]+)"\\s*\\)`, 'g'))) {
+  for (const m of js.matchAll(new RegExp(`${identPrefix(hookSym)}\\s*\\(\\s*"([^"]+)"\\s*\\)`, 'g'))) {
     pushMendel(`${hookSym} (reactive hook)`, m[1]);
   }
   for (const m of js.matchAll(
-    new RegExp(`\\b${escapeRe(syncSym)}\\s*\\(\\s*[A-Za-z0-9_$]+(?:\\(\\))?\\s*,\\s*"([^"]+)"\\s*\\)`, 'g')
+    new RegExp(`${identPrefix(syncSym)}\\s*\\(\\s*[A-Za-z0-9_$]+(?:\\(\\))?\\s*,\\s*"([^"]+)"\\s*\\)`, 'g')
   )) {
     pushMendel(`${syncSym} (sync bool)`, m[1]);
   }
-  for (const m of js.matchAll(new RegExp(`\\b${escapeRe(secBoolSym)}\\s*\\(\\s*"([^"]+)"\\s*\\)`, 'g'))) {
+  for (const m of js.matchAll(new RegExp(`${identPrefix(secBoolSym)}\\s*\\(\\s*"([^"]+)"\\s*\\)`, 'g'))) {
     pushMendel(`${secBoolSym} (rpc bool hook)`, m[1]);
   }
-  for (const m of js.matchAll(new RegExp(`\\b${escapeRe(secIntSym)}\\s*\\(\\s*"([^"]+)"\\s*,`, 'g'))) {
+  for (const m of js.matchAll(new RegExp(`${identPrefix(secIntSym)}\\s*\\(\\s*"([^"]+)"\\s*,`, 'g'))) {
     pushMendel(`${secIntSym} (rpc int hook)`, m[1]);
   }
-  for (const m of js.matchAll(new RegExp(`\\b${escapeRe(strSym)}\\s*\\(\\s*"([^"]+)"\\s*\\)`, 'g'))) {
+  for (const m of js.matchAll(new RegExp(`${identPrefix(strSym)}\\s*\\(\\s*"([^"]+)"\\s*\\)`, 'g'))) {
     pushMendel(`${strSym} (string payload)`, m[1]);
   }
   for (const m of js.matchAll(/\.experiments\[\s*"([^"]+)"\s*\]/g)) {
@@ -230,8 +249,9 @@ export function main(argv = process.argv.slice(2)) {
   if (mendel.length > 0) {
     const hdr = `${symbols.reactSym} / ${symbols.hookSym} / ${symbols.syncSym} / ${symbols.secBoolSym} / ${symbols.secIntSym} / ${symbols.strSym} / experiments[]`;
     console.log(`=== Direct Mendel & Secondary Readers (${hdr}) ===`);
+    const readerWidth = Math.max(22, ...mendel.map((m) => m.reader.length));
     for (const m of mendel) {
-      console.log(`  ${m.reader.padEnd(22)} ${m.flag}`);
+      console.log(`  ${m.reader.padEnd(readerWidth)} ${m.flag}`);
     }
     console.log('');
   }

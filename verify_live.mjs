@@ -270,10 +270,13 @@ export async function runLiveVerification(opts) {
       ['Google Native Mendel baseline + developer mode (static)', jsText.includes(expectedDecl)],
       [
         'secondary getMendelFlags normalized (static)',
-        jsText.includes('__agyResolveExperiments(ok?x:void 0)') &&
+        jsText.includes('__agyResolveExperiments(__agyOk?__agyRaw:void 0)') &&
           jsText.includes('__agyNormalizeMendel(__agyResolveExperiments'),
       ],
-      ['direct Mendel local override hook (__agyOvr) (static)', jsText.includes('__agyOvr(b,(d=d[b])?!d.disabled:!1)')],
+      [
+        'direct Mendel local override hook (__agyOvr) (static)',
+        /__agyOvr\(([A-Za-z0-9_$]+),\(([A-Za-z0-9_$]+)=\2\[\1\]\)\?!\2\.disabled:!1\)/.test(jsText),
+      ],
       [
         'clientStorageFeature + nativeStorage override bridge (static)',
         jsText.includes('__agyHydrateDevStorage') &&

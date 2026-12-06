@@ -1,10 +1,10 @@
 # 技术参考：Antigravity 桌面端实验特性开关全景目录（含 Google 原生账号实测状态、网关默认基线与微调建议）
 
 > **数据来源与对应版本**：
-> 1. **前端门控静态全量提取**：由 [`tools/inspect_flags.mjs`](../tools/inspect_flags.mjs) 从 `antigravity 2.35.0-1`（`Built at CL: 1028447422`）内嵌 Web UI（`main.js`）只读提取，共识别出 **28 处直读 / 次级 Mendel 字面量调用点（按 `reader+key` 去重后为 25 组，覆盖 23 个唯一实验键）** 与 **106 个 `FeatureManagerV2` `customFlag` 门控开关**。历史版本的开关目录可在仓库对应 Tag（如 `v2.29`、`v2.31`、`v2.31-ctxui`）中查阅。
-> 2. **Google OAuth 原生账号线上实测快照**：基线状态采集自隔离 Google 原生账号线上 `GetMendelFlags` 响应快照（共下发 **384** 项实验配置），覆盖当前脚本内置的全部 **`41` 项前端布尔基线**与 **`7` 项字符串/整数载荷基线**（其中部分旧标志如 `enable-aux-pane-redesign`、`enable-jetbox-terminal-v2`、`enable-split-view`、`remove-conversation-history` 等已在 `2.35.0-1` 转正为默认常驻，基线仍保留它们以兼容 `2.31`–`2.34`）；`2.31+` / `2.35` 新引入且未重新采集线上 OAuth 快照的开关在表中单独标为 `🆕 2.31+ 新增` 或 `🆕 2.35 新增`。
+> 1. **前端门控静态全量提取**：由 [`tools/inspect_flags.mjs`](../tools/inspect_flags.mjs) 从 `antigravity 2.38.0-1`（`Built at CL: 1035709027`）内嵌 Web UI（`main.js`）只读提取，共识别出 **33 处直读 / 次级 Mendel 字面量调用点（按 `reader+key` 去重后为 29 组，覆盖 27 个唯一实验键）** 与 **117 个 `FeatureManagerV2` `customFlag` 门控开关**。历史版本的开关目录可在仓库对应 Tag（如 `v2.29`、`v2.31`、`v2.31-ctxui`、`v2.35`、`v2.37`）中查阅。
+> 2. **Google OAuth 原生账号线上实测快照**：基线状态采集自隔离 Google 原生账号线上 `GetMendelFlags` 响应快照（共下发 **384** 项实验配置），覆盖当前脚本内置的全部 **`41` 项前端布尔基线**与 **`7` 项字符串/整数载荷基线**（其中部分旧标志如 `enable-aux-pane-redesign`、`enable-jetbox-terminal-v2`、`enable-split-view`、`remove-conversation-history` 已在 `2.35` 转正为默认常驻，`enable-context-usage-indicator` 已在 `2.38` 转正并移除，基线与解锁项仍保留它们以兼容 `2.31`–`2.37`）；后续版本新引入且未重新采集线上 OAuth 快照的开关在表中单独标为 `🆕 2.31+ 新增`、`🆕 2.35 新增`、`🆕 2.36+ 新增` 或 `🆕 2.38 新增`。
 > 3. **`antigravity-uipatch` 默认基线与持久化策略**：
->    - **企业网关 / 离线模式（`GetMendelFlags` 返回空表 `{}`）**：主/次双通道共用 `__agyResolveExperiments()` 清空旧缓存并默认注入实测观测到的 Google 原生账号线上开启项（`41` 项前端布尔开关 + `7` 项参数配置）及 **`enable-developer-mode` + `enable-context-usage-indicator`**（在 `2.35.0-1` 的 `106` 项 `customFlag` 中合计 **`21` 项默认开启**，初始面板显示 `0 overrides`）；
+>    - **企业网关 / 离线模式（`GetMendelFlags` 返回空表 `{}`）**：主/次双通道共用 `__agyResolveExperiments()` 清空旧缓存并默认注入实测观测到的 Google 原生账号线上开启项（`41` 项前端布尔开关 + `7` 项参数配置）及 **`enable-developer-mode` + `enable-context-usage-indicator`**（在 `2.38.0-1` 的 `117` 项 `customFlag` 中合计 **`20` 项默认开启**，初始面板显示 `0 overrides`）；
 >    - **Google OAuth 原生账号模式（`GetMendelFlags` 非空）**：原样保留云端实时下发的完整实验表，仅额外开启 **`enable-developer-mode` 与 `enable-context-usage-indicator`**（单次拉取异常时自动保留 last-known-good）；
 >    - **跨随机端口与重装软件包持久化**：所有在 `Settings -> Developer` 中的手动增减均经 `clientStorageFeature`（底层 `window.nativeStorage`）落盘至 `~/.config/Antigravity/app_storage.json`，并通过本工具绑定同步至全部直读与次级通道。
 
@@ -23,8 +23,8 @@
 ### 1.1 推荐按需增减的微调清单
 
 > [!TIP]
-> **上下文用量与推理遥测指示器：`enable-context-usage-indicator`**
-> 在 `antigravity 2.30+`（截至实测 `2.35.0-1`）外部发行版（`appType: "external"`）中，Google 将 `buildBindings.contextUsageIndicator`（连同 `codeSearch`、`enhancedFileViewer`）置为了 `void 0` 并剔除了原版实现。本工具通过第 5 处结构化补丁向该插槽挂载了增强指示器组件 `__AgyContextIndicator`，同时默认开启 `enable-context-usage-indicator` 并自动恢复 `Settings -> Appearance -> Chat Layout -> Context and Quota Indicator` 开关（支持查看 `TokenType` 细分占比，以及 `Last Turn` 与全会话 `Σ Session · N turns` 两组 `4×2` 指标：`Input` / `Output`、`Cache hit` / `Response`、`In speed` / `Out speed` 与 `t/s [Off | Turn | Avg]` 底栏常驻开关、`TTFT` / `Duration` 及报错重试角标）。其余两项（`enable-code-search-palette` 与 `enable-enhanced-file-viewer`）仍为空壳，开启不生效。
+> **上下文用量与推理遥测指示器（`2.38` 起不再需要 `enable-context-usage-indicator`）**
+> 在 `antigravity 2.30`–`2.37` 外部发行版中，Google 将 `buildBindings.contextUsageIndicator`（连同 `codeSearch`、`enhancedFileViewer`）置为了 `void 0` 并剔除了原版实现。自 `2.38.0-1` 起，上游已内置基础版原生指示器组件（`Lyd`）并移除 `enable-context-usage-indicator` 门控（非企业账号默认开启，企业账号仍受 `userCohort: ["enterprise"]` 隐藏）。本工具在默认 `custom` 模式下于 `2.38+` 覆写内联原生渲染点、于 `2.31`–`2.37` 填充 `buildBindings` 插槽，持续提供 `__AgyContextIndicator` 的 `TokenType` 细分占比及 `Last Turn` / `Σ Session · N turns` 两组 `4×2` 遥测指标（若需改回 `2.38+` 原生圆环与配额浮层，可使用 `--indicator-mode polyfill` 或 `stock`）。其余两项（`enable-code-search-palette` 与 `enable-enhanced-file-viewer`）仍为空壳，开启不生效。
 
 #### 值得手动添加尝鲜的加分项（默认关闭）
 - **`enable-bottom-terminal-panel`**：允许在多标签右侧栏架构下将内置终端停靠在底部面板
@@ -34,52 +34,57 @@
 - **`configure-artifact-width`**：开放外观设置中的 Artifact 排版宽度调节
 - **`enable-browser-element-picker`** / **`enable-composer-connectors`**：内置浏览器 DOM 元素点选引用与底部输入栏 Connectors 入口
 - **`enable-sidebar-redesign`** / **`enable-sidebar-inbox-mode`** / **`enable-move-conversation-to-project`**（`2.35` 新增）：新版左侧栏布局、收件箱视图与跨项目移动会话
+- **`enable-settings-search`**（`2.36+` 新增）：设置页面搜索栏
 
 #### 明确避坑提醒（切勿开启）
 - **切勿开启 `project-4k`、`enable-project-4k`、`cli-hosted-session`、`enable-workspace-scoped-jetski-extension` 或 `enterprise-disabled`**：这些开关属于裁剪版宿主皮肤、简化模式或反向禁用标志，开启后会隐藏项目页、详细推理步骤乃至 `Settings -> Developer` 入口本身（若不慎误触导致面板隐藏，可在 `~/.config/Antigravity/app_storage.json` 中删除 `jetski.developer.customFlagOverrides` 字段后重启恢复）。
 
 ---
 
-## 2. 直读 `MendelExperimentProvider` 与次级通道开关（23 个字面量键 / 25 组 `reader+key` / 28 处调用点）
+## 2. 直读 `MendelExperimentProvider` 与次级通道开关（27 个字面量键 / 29 组 `reader+key` / 33 处调用点）
 
-除 `FeatureManagerV2` 的 `customFlag` 体系外，前端还通过 `rj()`、`dcd()`（`rj` 响应式 Hook）、`qj()`、`TZ()`、`UZ()`、`sj()` 与 `experiments[]` 直接读取 `GetMendelFlags` 返回结果（其中 `enable-developer-mode` 同时被 `rj` 与 `qj` 读取，`max-media-attachments` 同时被 `UZ` 与 `experiments[]` 读取，合计 28 处字面量调用点、25 组 `reader+key` 组合、23 个唯一字面量实验键）。
+除 `FeatureManagerV2` 的 `customFlag` 体系外，前端还通过原型方法 `getExperimentEnabledProvider()`、`$lc()`（响应式 Hook）、`ak()`、`mN()`、`nN()`、`bk()` 与 `experiments[]` 直接读取 `GetMendelFlags` 返回结果（其中 `enable-developer-mode` 同时被 `getExperimentEnabledProvider` 与 `ak` 读取，`max-media-attachments` 同时被 `nN` 与 `experiments[]` 读取，合计 33 处字面量调用点、29 组 `reader+key` 组合、27 个唯一字面量实验键）。
 
-本工具在网关模式下已将其中 **全部 Google 原生开启项 1:1 注入基线**，且所有布尔读取器（`rj` / `dcd` / `qj` / `TZ`）均已接入 `__agyOvr()`，支持通过 `Custom Flags` 面板及 `app_storage.json` 实时双向覆盖：
+本工具在网关模式下已将其中 **全部 Google 原生开启项 1:1 注入基线**，且所有布尔读取器（`getExperimentEnabledProvider` / `$lc` / `ak` / `mN`）均已接入 `__agyOvr()`，支持通过 `Custom Flags` 面板及 `app_storage.json` 实时双向覆盖：
 
-| 读取通道（`2.35` 符号） | 实验开关名（`keyString`） | Google 原生实测快照 | 本工具网关默认基线 | 控制的前端功能与覆盖说明 |
+| 读取通道（`2.38` 符号） | 实验开关名（`keyString`） | Google 原生实测快照 | 本工具网关默认基线 | 控制的前端功能与覆盖说明 |
 |---|---|---|---|---|
-| `rj` + `qj`（响应式+同步布尔） | **`enable-developer-mode`** | ❌ 关闭 | 🟢 **默认开启（解锁项）** | `Settings -> Developer` 与开发模式相关早/晚双阶段门控 |
-| `rj`（响应式布尔） | **`enable-ui-sidecars`** | ✅ **开启** | 🟢 **默认开启** | 右上角 `+ -> Extensions` 子菜单及 `sidecar://` 面板总门控 |
-| `rj`（响应式布尔） | **`enable-sidecars`** | ✅ **开启** | 🟢 **默认开启** | 前端 `subscribeToSidecars` 实时状态流订阅开关 |
-| `rj`（响应式布尔） | `jetski-sidecar-declared-permissions` | ✅ **开启** | 🟢 **默认开启** | Sidecar 插件声明式权限展示（`showDeclaredPermissions`） |
-| `rj`（响应式布尔） | `enable-audio-transcription` | ✅ **开启** | 🟢 **默认开启** | 语音输入 Worklet 转写开关 |
-| `rj`（响应式布尔） | `permission-v2` | ✅ **开启** | 🟢 **默认开启** | 项目级 V2 权限模型与状态同步检查 |
-| `dcd`（`rj` 布尔 Hook） | `deprecate-workflows` | ✅ **开启** | 🟢 **默认开启** | 旧版 Workflows 迁移提示与兼容收敛逻辑 |
-| `dcd`（`rj` 布尔 Hook） | `enable-trajectory-debug-in-battle-mode` | ❌ 关闭 | ⚪ 默认关闭 | 对战评测（Battle Mode）下的轨迹调试侧边视图 |
-| `qj`（同步布尔） | `enable-notifications-settings` | ✅ **开启** | 🟢 **默认开启** | 桌面通知设置同步检查（与同名 `customFlag` 联动） |
-| `qj`（同步布尔） | `enable-input-draft-persistence` | ❌ 关闭 | ⚪ 默认关闭 | 输入框草稿同步持久化实验开关 |
-| `TZ`（次级 RPC 布尔） | `enable-browser-subagent-v2` | ✅ **开启** | 🟢 **默认开启** | 新版浏览器子代理（Browser Subagent v2）前端协同门控 |
-| `TZ`（次级 RPC 布尔） | `jetski-generative-ui` | ✅ **开启** | 🟢 **默认开启** | 对话内联生成式交互组件（Generative UI）挂载支持 |
-| `TZ`（次级 RPC 布尔） | `cortex-snapshot-revert` | ❌ 关闭 | ⚪ 默认关闭 | 会话回退（Rewind）时的文件快照回滚实验文案与控制 |
-| `UZ` + `experiments[]` | `max-media-attachments` | ✅ **开启**（`"15"`） | 🟢 **默认注入 `"15"`** | 单条消息允许添加的媒体附件数量上限（未注入时回退默认值较低） |
-| `UZ`（次级整数参数） | `max-best-of-n` | ✅ **开启**（`"10"`） | 🟢 **默认注入 `"10"`** | Best-of-N 并行采样最大分支数上限（代码硬编码回退值为 `8`） |
-| `UZ`（次级整数参数） | `best-of-nudge-length-threshold` | ✅ **开启**（`"150"`） | 🟢 **默认注入 `"150"`** | 触发 Best-of-N 提示的输入字符长度阈值 |
-| `UZ`（次级整数参数） | `best-of-nudge-dismiss-cooldown-days` | 🆕 2.35 新增 | ⚪ 默认不注入 | 关闭 Best-of-N 提示后的冷却天数（缺省代码回退值为 `10` 天） |
-| `UZ`（次级整数参数） | `battle-mode-max-turns` | ✅ **开启**（`"0"`） | 🟢 **默认注入 `"0"`** | 对战模式最大轮数上限（`"0"` 表示不限制） |
-| `sj`（字符串载荷） | `agy-hub-announcement-message` | ✅ **开启**（`""`） | 🟢 **默认注入 `""`** | 顶部全局公告横幅文案（空字符串表示不展示横幅） |
-| `sj`（字符串载荷） | `best-of-n-default-model-id` | ✅ **开启**（`""`） | 🟢 **默认注入 `""`** | Best-of-N 默认指定模型 ID（空字符串表示跟随当前模型） |
-| `sj`（字符串载荷） | `third-party-tools-disclaimer-text` | ✅ **开启**（JSON） | 🟢 **默认注入原生 JSON** | 第三方插件市场连接时的隐私与免责声明标准文案 |
-| `sj`（字符串载荷） | `project-4k-mode-copy` | 🆕 2.31+ 新增 | ⚪ 默认不注入 | Project 4K 模式界面自定义说明文案（缺省使用内置默认文案） |
-| `sj`（字符串载荷） | `orchestrator-model-roles` | 🆕 2.35 新增 | ⚪ 默认不注入 | 编排器 / 执行器模型角色分组配置 JSON（缺省使用内置默认配置） |
+| `getExperimentEnabledProvider` + `ak`（响应式+同步布尔） | **`enable-developer-mode`** | ❌ 关闭 | 🟢 **默认开启（解锁项）** | `Settings -> Developer` 与开发模式相关早/晚双阶段门控 |
+| `getExperimentEnabledProvider`（响应式布尔） | **`enable-ui-sidecars`** | ✅ **开启** | 🟢 **默认开启** | 右上角 `+ -> Extensions` 子菜单及 `sidecar://` 面板总门控 |
+| `getExperimentEnabledProvider`（响应式布尔） | **`enable-sidecars`** | ✅ **开启** | 🟢 **默认开启** | 前端 `subscribeToSidecars` 实时状态流订阅开关 |
+| `getExperimentEnabledProvider`（响应式布尔） | `jetski-sidecar-declared-permissions` | ✅ **开启** | 🟢 **默认开启** | Sidecar 插件声明式权限展示（`showDeclaredPermissions`） |
+| `getExperimentEnabledProvider`（响应式布尔） | `enable-audio-transcription` | ✅ **开启** | 🟢 **默认开启** | 语音输入 Worklet 转写开关 |
+| `getExperimentEnabledProvider`（响应式布尔） | `enable-remote-control-audio-transcription` | ✅ **开启** | 🟢 **默认开启** | 远程控制模式下的语音输入转写开关（与同名 `customFlag` 联动） |
+| `getExperimentEnabledProvider`（响应式布尔） | `permission-v2` | ✅ **开启** | 🟢 **默认开启** | 项目级 V2 权限模型与状态同步检查 |
+| `getExperimentEnabledProvider`（响应式布尔） | `enable-workspace-trust` | 🆕 2.38 新增 | ⚪ 默认关闭 | 工作区信任状态（`ProjectTrust`）缓存失效与门控监听 |
+| `$lc`（响应式布尔 Hook） | `deprecate-workflows` | ✅ **开启** | 🟢 **默认开启** | 旧版 Workflows 迁移提示与兼容收敛逻辑 |
+| `$lc`（响应式布尔 Hook） | `enable-banked-quota-resets` | 🆕 2.38 新增 | ⚪ 默认关闭 | 结转/累积配额重置（Banked Quota Resets）展示开关 |
+| `$lc`（响应式布尔 Hook） | `enable-trajectory-debug-in-battle-mode` | ❌ 关闭 | ⚪ 默认关闭 | 对战评测（Battle Mode）下的轨迹调试侧边视图 |
+| `ak`（同步布尔） | `enable-notifications-settings` | ✅ **开启** | 🟢 **默认开启** | 桌面通知设置同步检查（与同名 `customFlag` 联动） |
+| `ak`（同步布尔） | `enable-input-draft-persistence` | ❌ 关闭 | ⚪ 默认关闭 | 输入框草稿同步持久化实验开关 |
+| `mN`（次级 RPC 布尔） | `enable-browser-subagent-v2` | ✅ **开启** | 🟢 **默认开启** | 新版浏览器子代理（Browser Subagent v2）前端协同门控 |
+| `mN`（次级 RPC 布尔） | `jetski-generative-ui` | ✅ **开启** | 🟢 **默认开启** | 对话内联生成式交互组件（Generative UI）挂载支持 |
+| `mN`（次级 RPC 布尔） | `cortex-snapshot-revert` | ❌ 关闭 | ⚪ 默认关闭 | 会话回退（Rewind）时的文件快照回滚实验文案与控制 |
+| `nN` + `experiments[]` | `max-media-attachments` | ✅ **开启**（`"15"`） | 🟢 **默认注入 `"15"`** | 单条消息允许添加的媒体附件数量上限（未注入时回退默认值较低） |
+| `nN`（次级整数参数） | `max-best-of-n` | ✅ **开启**（`"10"`） | 🟢 **默认注入 `"10"`** | Best-of-N 并行采样最大分支数上限（代码硬编码回退值为 `8`） |
+| `nN`（次级整数参数） | `best-of-nudge-length-threshold` | ✅ **开启**（`"150"`） | 🟢 **默认注入 `"150"`** | 触发 Best-of-N 提示的输入字符长度阈值 |
+| `nN`（次级整数参数） | `best-of-nudge-dismiss-cooldown-days` | 🆕 2.35 新增 | ⚪ 默认不注入 | 关闭 Best-of-N 提示后的冷却天数（缺省代码回退值为 `10` 天） |
+| `nN`（次级整数参数） | `battle-mode-max-turns` | ✅ **开启**（`"0"`） | 🟢 **默认注入 `"0"`** | 对战模式最大轮数上限（`"0"` 表示不限制） |
+| `bk`（字符串载荷） | `agy-hub-announcement-message` | ✅ **开启**（`""`） | 🟢 **默认注入 `""`** | 顶部全局公告横幅文案（空字符串表示不展示横幅） |
+| `bk`（字符串载荷） | `best-of-n-default-model-id` | ✅ **开启**（`""`） | 🟢 **默认注入 `""`** | Best-of-N 默认指定模型 ID（空字符串表示跟随当前模型） |
+| `bk`（字符串载荷） | `third-party-tools-disclaimer-text` | ✅ **开启**（JSON） | 🟢 **默认注入原生 JSON** | 第三方插件市场连接时的隐私与免责声明标准文案 |
+| `bk`（字符串载荷） | `project-4k-mode-copy` | 🆕 2.31+ 新增 | ⚪ 默认不注入 | Project 4K 模式界面自定义说明文案（缺省使用内置默认文案） |
+| `bk`（字符串载荷） | `orchestrator-model-roles` | 🆕 2.35 新增 | ⚪ 默认不注入 | 编排器 / 执行器模型角色分组配置 JSON（缺省使用内置默认配置） |
+| `bk`（字符串载荷） | `remote-agents-brand-label` | 🆕 2.38 新增 | ⚪ 默认不注入 | 远程 Agent 品牌显示名称（缺省回退为 `"Remote"`） |
 
 ---
 
-## 3. `FeatureManagerV2` 全部 106 项 `customFlag` 实测状态、默认基线与微调建议
+## 3. `FeatureManagerV2` 全部 117 项 `customFlag` 实测状态、默认基线与微调建议
 
-以下按功能域完整列出 `antigravity 2.35.0-1` 中的全部 **106** 项 `customFlag`（`16 + 21 + 32 + 37 = 106`；本工具网关基线在其中默认开启 `19` 项 Google 原生基线项 + `enable-developer-mode` + `enable-context-usage-indicator`，共 **`21` 项默认开启**）。
+以下按功能域完整列出 `antigravity 2.38.0-1` 中的全部 **117** 项 `customFlag`（`16 + 24 + 36 + 41 = 117`；本工具网关基线在其中默认开启 `19` 项 Google 原生基线项 + `enable-developer-mode`，共 **`20` 项默认开启**）。
 
 > **图例说明**：
-> - **Google 原生实测快照**：`✅ 开启`（`disabled: false`） / `❌ 关闭`（`disabled: true`） / `⚪ 未下发`（不在 384 项快照中，等效关闭） / `🆕 2.31+ 新增` / `🆕 2.35 新增`（尚未重新采集对应版本 OAuth 线上快照）
+> - **Google 原生实测快照**：`✅ 开启`（`disabled: false`） / `❌ 关闭`（`disabled: true`） / `⚪ 未下发`（不在 384 项快照中，等效关闭） / `🆕 2.31+ 新增` / `🆕 2.35 新增` / `🆕 2.36+ 新增` / `🆕 2.38 新增`（尚未重新采集对应版本 OAuth 线上快照）
 > - **本工具默认状态**：`🟢 默认开启（解锁项）` / `🟢 默认开启（原生基线）` / `⚪ 默认关闭`
 
 ### 3.1 核心工作台、文件、终端与版本控制（16 项）
@@ -103,15 +108,14 @@
 | `enable-github-decorator` | ❌ 关闭 | ⚪ 默认关闭 | `decorators` | 对话内 GitHub 链接富文本内联装饰器 |
 | `enable-resource-manager` | ❌ 关闭 | ⚪ 默认关闭 | `runningItems` | 按需尝鲜：解锁 `Settings -> Running` 后台运行项管理页 |
 
-### 3.2 对话交互、侧栏布局、搜索与排版（21 项）
+### 3.2 对话交互、侧栏布局、搜索与排版（24 项）
 
 | `customFlag` 名称 | Google 原生实测 | 本工具默认状态 | 门控特性键 | 微调建议与功能说明 |
 |---|---|---|---|---|
 | **`enable-conversation-search-v2`** | ✅ **开启** | 🟢 **默认开启（原生基线）** | `conversationSearchV2` | **保持开启**：会话内全文关键词搜索 v2 |
 | **`enable-conversation-navigator-chapter-titles`** | ✅ **开启** | 🟢 **默认开启（原生基线）** | *(inline)* | **保持开启**：对话跳转导航条自动展示阶段章节标题 |
 | **`enable-context-menu-system`** | ✅ **开启** | 🟢 **默认开启（原生基线）** | `contextMenuSystem` | **保持开启**：应用级统一深色自定义右键菜单 |
-| **`jetski-generative-ui`** | ✅ **开启** | 🟢 **默认开启（原生基线）** | `generativeUi` | **保持开启**：对话内联生成式交互组件（Generative UI）支持（与次级 `TZ` 联动） |
-| **`enable-context-usage-indicator`** | ❌ 关闭 | 🟢 **默认开启（解锁项）** | `contextUsageIndicator`, `contextUsageIndicatorEnabled` | **默认已挂载增强指示器 `__AgyContextIndicator`**：恢复 `Appearance -> Chat Layout` 开关，展示上下文 `TokenType` 细分及 `Last Turn` / `Σ Session · N turns` 双 `4×2` 遥测（`Input`/`Output`/`Cache hit`/`Response`/`In speed`/`Out speed`/`t/s [Off\|Turn\|Avg]`/`TTFT`/`Duration` 与报错重试角标） |
+| **`jetski-generative-ui`** | ✅ **开启** | 🟢 **默认开启（原生基线）** | `generativeUi` | **保持开启**：对话内联生成式交互组件（Generative UI）支持（与次级 `mN` 联动） |
 | `enable-sidebar-redesign` | 🆕 2.35 新增 | ⚪ 默认关闭 | `sidebarRedesign` | **按需尝鲜**：启用新版左侧边栏重构界面与配套快捷键 |
 | `enable-sidebar-inbox-mode` | 🆕 2.35 新增 | ⚪ 默认关闭 | `sidebarInboxMode` | **按需尝鲜**：左侧边栏启用收件箱（Inbox）会话视图切换 |
 | `enable-sidebar-inbox-mode-default` | 🆕 2.35 新增 | ⚪ 默认关闭 | `sidebarInboxModeDefault` | 实验项：将左侧边栏默认视图设为收件箱模式（配合上一项使用） |
@@ -124,12 +128,16 @@
 | `enable-input-autocomplete` | ❌ 关闭 | ⚪ 默认关闭 | *(inline)* | **按需尝鲜**：底部输入框内联自动补全建议 |
 | `enable-paste-text-as-snippet` | ❌ 关闭 | ⚪ 默认关闭 | *(inline)* | **按需尝鲜**：粘贴长文本时自动折叠为代码片段附件块 |
 | `enable-help-slash-command` | 🆕 2.31+ 新增 | ⚪ 默认关闭 | *(inline)* | **按需尝鲜**：启用输入框 `/help` 斜杠命令交互支持 |
+| `enable-feedback-slash-command` | 🆕 2.38 新增 | ⚪ 默认关闭 | *(inline)* | 按需尝鲜：启用输入框 `/feedback` 斜杠命令交互支持 |
+| `enable-model-selector-upgrade-prompts` | 🆕 2.36+ 新增 | ⚪ 默认关闭 | *(inline)* | 保持默认关闭：在模型选择器中展示免费档升级提示 |
+| `enable-holiday-frost` | 🆕 2.38 新增 | ⚪ 默认关闭 | `holidayFrost` | 按需尝鲜：桌面端冬季/节日霜花界面视觉效果 |
+| `enable-holiday-frost-ignore-date` | 🆕 2.38 新增 | ⚪ 默认关闭 | `holidayFrost` | 实验项：忽略日期窗口强制触发 `holidayFrost` 效果 |
 | `configure-artifact-width` | ❌ 关闭 | ⚪ 默认关闭 | `markdownConfiguration` | **推荐按需开启**：在外观设置中开放 Artifact 视图排版宽度调节 |
 | `markdown-virtualize-long-documents` | 🆕 2.31+ 新增 | ⚪ 默认关闭 | `markdownConfiguration` | **按需尝鲜**：对超长 Markdown 文档启用虚拟滚动优化 |
 | `enable-text-transitions` | ❌ 关闭 | ⚪ 默认关闭 | *(inline)* | 按需开启：流式回复文本渐显平滑动画 |
 | `enable-resume-conversations-from-restart` | ❌ 关闭 | ⚪ 默认关闭 | `resumeConversationsFromRestart` | 按需开启：客户端重启后提示恢复上次中断的运行态会话 |
 
-### 3.3 插件、MCP、浏览器、权限、语音与通用设置（32 项）
+### 3.3 插件、MCP、浏览器、权限、语音与通用设置（36 项）
 
 | `customFlag` 名称 | Google 原生实测 | 本工具默认状态 | 门控特性键 | 微调建议与功能说明 |
 |---|---|---|---|---|
@@ -151,10 +159,13 @@
 | `enable-sidecar-pill-auto-open` | ❌ 关闭 | ⚪ 默认关闭 | `sidecarPillAutoOpen` | **按需尝鲜**：对话输出 `sidecar://` 快捷胶囊时自动展开右侧对应面板 |
 | `enable-plugin-card-auto-resume` | ❌ 关闭 | ⚪ 默认关闭 | `pluginCardAutoResume` | 按需开启：从对话内插件推荐卡片安装插件后自动恢复 Agent 执行 |
 | `enable-plugin-context-providers` | ❌ 关闭 | ⚪ 默认关闭 | `pluginContextProviders` | 按需开启：允许插件注册自定义 `@` 上下文引用提供器 |
+| `enable-plugin-home-suggestions` | 🆕 2.36+ 新增 | ⚪ 默认关闭 | `pluginHomeSuggestions` | 按需尝鲜：在首页展示推荐插件建议卡片 |
 | `enable-plugin-themes` | ❌ 关闭 | ⚪ 默认关闭 | *(inline)* | 按需开启：支持插件提供自定义界面主题包 |
 | `enable-conversation-scoped-permissions` | ❌ 关闭 | ⚪ 默认关闭 | `conversationScopedPermissions` | 按需开启：单会话级细粒度工具权限控制 |
 | `enable-browser-element-picker` | 🆕 2.31+ 新增 | ⚪ 默认关闭 | `browserElementPicker` | **按需尝鲜**：内置浏览器标签页 DOM 元素点选引用工具 |
 | `enable-browser-site-data-controls` | 🆕 2.35 新增 | ⚪ 默认关闭 | `browserSiteDataControls` | **按需尝鲜**：内置浏览器站点数据（Cookie / 存储）清理与管理控件 |
+| `enable-browser-chrome-cookie-import` | 🆕 2.38 新增 | ⚪ 默认关闭 | `browserChromeCookieImport` | 按需尝鲜：支持向内置浏览器导入 Chrome Cookie |
+| `enable-unified-approved-sites` | 🆕 2.38 新增 | ⚪ 默认关闭 | `unifiedApprovedSites` | 按需尝鲜：统一管理浏览器已批准站点白名单 |
 | `enable-browser-subagent-inline-pdf` | 🆕 2.35 新增 | ⚪ 默认关闭 | `browserSubagentInlinePdf` | 实验项：允许浏览器子代理在 Electron 内联渲染 PDF 页面 |
 | `enable-browser-subagent-url-binding` | 🆕 2.31+ 新增 | ⚪ 默认关闭 | `browserSubagentUrlBinding` | 实验项：浏览器子代理 URL 绑定联动支持 |
 | `enable-browser-subagent-webmcp` | 🆕 2.31+ 新增 | ⚪ 默认关闭 | `browserSubagentWebviewScript` | 实验项：浏览器子代理内嵌 Webview WebMCP 支持 |
@@ -163,14 +174,15 @@
 | `enable-browser-subagent-webview-ux` | ❌ 关闭 | ⚪ 默认关闭 | `browserSubagentWebviewUx` | 实验项：浏览器子代理内嵌 Webview 交互工具栏 |
 | `enable-dictation-rework` | 🆕 2.35 新增 | ⚪ 默认关闭 | `dictationLanguages`, `dictationRework` | 按需尝鲜：新版语音听写交互与识别语言设置项 |
 | `enable-orchestrator-model-selection` | 🆕 2.35 新增 | ⚪ 默认关闭 | *(inline)* | 实验项：开放编排器（Orchestrator）独立模型选择设置项 |
+| `enable-settings-search` | 🆕 2.36+ 新增 | ⚪ 默认关闭 | `settingsSearch` | **按需尝鲜**：启用设置页面关键词搜索栏 |
 | `context-window-selector` | ❌ 关闭 | ⚪ 默认关闭 | `contextWindowSelector` | 保持默认关闭：前端上下文档位选择器（网关模型目录或 `context-unlock` 已在后端直接接管上限） |
 | `disable-mcp-app-frame-mounter` | ⚪ 未下发 | ⚪ 默认关闭 | `mcpAppFrameMounter` | **保持默认关闭**：反向排障开关（开启反而会禁用 MCP 交互面板挂载） |
 
-### 3.4 内部专有基建、远程通道、平台限定与裁剪皮肤（37 项）
+### 3.4 内部专有基建、远程通道、平台限定与裁剪皮肤（41 项）
 
 本组包含两类开关：
 - 前 **4 项**在 Google 原生账号下为 `✅ 开启`，本工具为保持 **1:1 原生基线一致性**同样默认开启（均受云端中继或父级环境约束，在网关或离线模式下自动静默无副作用）；
-- 后 **33 项**在 Google 原生账号下处于关闭、未下发或为后续版本新增的专用宿主/平台限定开关，本工具默认保持关闭（其中裁剪皮肤与企业禁用开关标有 **⛔ 切勿开启**）。
+- 后 **37 项**在 Google 原生账号下处于关闭、未下发或为后续版本新增的专用宿主/平台限定开关，本工具默认保持关闭（其中裁剪皮肤与企业禁用开关标有 **⛔ 切勿开启**）。
 
 | `customFlag` 名称 | Google 原生实测 | 本工具默认状态 | 门控特性键 | 微调建议与行为说明 |
 |---|---|---|---|---|
@@ -180,12 +192,12 @@
 | `enable-voice-relay` | ✅ **开启** | 🟢 **默认开启（原生基线）** | *(inline)* | 无需改动：原生语音中继通道开关 |
 | `project-4k` | ⚪ 未下发 | ⚪ 默认关闭 | `verboseConversationSteps` | ⛔ **切勿开启**：强制切入简化版 Project 4K 皮肤，隐藏详细推理步骤与开发者面板 |
 | `enable-project-4k` | ❌ 关闭 | ⚪ 默认关闭 | `project4kSettings` | ⛔ **切勿开启**：暴露 Project 4K 简化模式切换入口 |
-| `cli-hosted-session` | ⚪ 未下发 | ⚪ 默认关闭 | `commandSetupScript`, `contextUsageIndicator`, `inputComponent`, `labs` | ⛔ **切勿开启**：面向 CLI 托管内嵌视图的裁剪模式 |
+| `cli-hosted-session` | ⚪ 未下发 | ⚪ 默认关闭 | `browserAuxPane`, `browserSubagentWebview`, `commandSetupScript`, `contextUsageIndicator`, `geminiApiKeys`, `inputComponent`, `labs` | ⛔ **切勿开启**：面向 CLI 托管内嵌视图的裁剪模式 |
 | `enable-workspace-scoped-jetski-extension` | ⚪ 未下发 | ⚪ 默认关闭 | `settings` | ⛔ **切勿开启**：面向 IDE 插件宿主的单工作区裁剪模式（会隐藏项目导航页） |
 | `enterprise-disabled` | 🆕 2.31+ 新增 | ⚪ 默认关闭 | `loginOptions` | ⛔ **切勿开启**：禁用企业登录选项的内部反向门控标志 |
 | `cde` | 🆕 2.31+ 新增 | ⚪ 默认关闭 | `loginOptions` | 保持默认关闭：云端开发环境（Cloud Dev Environment）专用宿主标志 |
 | `enable-enterprise-remote-ai` | 🆕 2.35 新增 | ⚪ 默认关闭 | *(inline)* | 保持默认关闭：企业云端远程触发器入口（需企业云端后端配合） |
-| `enable-agy-hub-cua-macos` | 🆕 2.35 新增 | ⚪ 默认关闭 | `computerPermissions`, `customSidePanels` | 保持默认关闭：仅针对 macOS（`os: ["darwin"]`）Electron 宿主的计算机操作权限与侧板 |
+| `enable-agy-hub-cua-macos` | 🆕 2.35 新增 | ⚪ 默认关闭 | `computerPermissions`, `customSidePanels`, `hubComputerUse` | 保持默认关闭：仅针对 macOS（`os: ["darwin"]`）Electron 宿主的计算机操作权限与侧板 |
 | `windows-titlebar-redesign` | 🆕 2.35 新增 | ⚪ 默认关闭 | `desktopWindow`, `sidebarComponent` | 保持默认关闭：仅针对 Windows（`os: ["windows"]`）Electron 宿主的标题栏重构 |
 | `enable-jetski-chat` | ❌ 关闭 | ⚪ 默认关闭 | `defaultHandlers` | 保持默认关闭：`Settings -> Jetski Chat` 内部页（额外受 `userCohort: ["google"]` 限制） |
 | `enable-abfs-workspace-ui` | ❌ 关闭 | ⚪ 默认关闭 | `abfsWorkspaceUi` | 保持默认关闭：Google 内部 ABFS 虚拟文件系统工作区专用 |
@@ -197,6 +209,10 @@
 | `google-workspace-mentions` | ❌ 关闭 | ⚪ 默认关闭 | *(inline)* | 保持默认关闭：Google Workspace 文档 `@` 引用（需企业云端目录授权） |
 | `enable-upload-html-artifact-to-drive` | ❌ 关闭 | ⚪ 默认关闭 | `uploadHtmlArtifactToDrive` | 保持默认关闭：上传 HTML 产物至 Google Drive（需对应 OAuth 作用域） |
 | `enable-remote-conversation-preview` | 🆕 2.31+ 新增 | ⚪ 默认关闭 | `remoteConversationBrowserPane` | 保持默认关闭：云端远程容器会话浏览器预览面板开关 |
+| `enable-remote-conversation-live-browser` | 🆕 2.38 新增 | ⚪ 默认关闭 | `customSidePanels`, `liveBrowserView` | 保持默认关闭：Electron 宿主云端远程会话实时浏览器视图 |
+| `enable-remote-control-hub-browser-stream` | 🆕 2.38 新增 | ⚪ 默认关闭 | `browserAuxPane`, `browserSubagentWebview` | 保持默认关闭：远程控制 Hub 浏览器画面流开关 |
+| `enable-remote-conversation-sidecars` | 🆕 2.38 新增 | ⚪ 默认关闭 | *(inline)* | 保持默认关闭：云端远程会话 Sidecar 扩展能力开关 |
+| `enable-remote-skill-upload` | 🆕 2.38 新增 | ⚪ 默认关闭 | *(inline)* | 保持默认关闭：远程会话上传 Skill 文件支持 |
 | `enable-remote-conversation-side-question` | 🆕 2.31+ 新增 | ⚪ 默认关闭 | `remoteConversationCapabilities` | 保持默认关闭：云端远程容器会话侧边追问能力开关 |
 | `enable-remote-conversation-terminal` | ❌ 关闭 | ⚪ 默认关闭 | `remoteConversationCapabilities` | 保持默认关闭：云端远程容器会话终端开关 |
 | `enable-voice-remote` | ❌ 关闭 | ⚪ 默认关闭 | `remoteConversationCapabilities` | 保持默认关闭：云端远程会话语音交互开关 |

@@ -1111,8 +1111,100 @@ test('analyseDesktopExec distinguishes configured env, unset Exec=, and unsuppor
 test('G3: secondary Mendel channel catches errors and shares the resolver', () => {
   const { output } = applyPatches(SYNTH_BUNDLE, { flags: ['enable-developer-mode'] });
   assert.ok(output.includes('Failed to fetch Mendel flags (secondary)'));
-  assert.ok(output.includes('__agyResolveExperiments(ok?x:void 0)'));
+  assert.ok(output.includes('__agyResolveExperiments(__agyOk?__agyRaw:void 0)'));
   assert.ok(output.includes('__agyDisposeNotifier'), 'provider keeps the notifier disposer');
+});
+
+test('Antigravity 2.38 bundle shapes: vVar=x, method reactiveBool, scoped secondaryBool, and inline native indicator', async () => {
+  const synth238 = [
+    SYNTH_BASELINE_SNIPPET,
+    'var I={};I.TokenType={UNSPECIFIED:0,SYSTEM_PROMPT:1,TOOLS:2,RULES:3,MCP_TOOLS:4,SKILLS:5,SUBAGENTS:6,CHAT_MESSAGES:7,WORKFLOWS:8,PLUGINS:9,FLOWS:10};I.CortexStepStatus={UNSPECIFIED:0,GENERATING:8,RUNNING:2,DONE:3,ERROR:7}',
+    'var E1a={startIndex:-50},F1a={startIndex:-1},G1a={startIndex:0,endIndexExclusive:0}',
+    'var $7a=a=>({optimisticState:{},trueState:{}}),$B=(a,b)=>{var c=[],{optimisticState:d,trueState:f}=$7a(a);return b.selector(f)}',
+    'async function mla(a,b,c){return a.getCascadeTrajectoryGeneratorMetadata(Wb(dia,{cascadeId:b,generatorMetadataOffset:c}))}',
+    'function ak(a,b){return(a=a.experiments[b])?!a.disabled:!1}',
+    'var yna=class{constructor(a){this.lsClient=a;this.experimentEnabledProviders=new Map;this.stateProvider={getState:()=>({}),setState:()=>{},dispose:()=>{}};this.flagOverrideSync=new rna(async b=>{var c=e,d=e;try{d(await c(this.lsClient.setMendelFlagOverrides(Wb(yia,{overrides:b}))))}finally{c()}});}get experiments(){return this.stateProvider.getState()}getExperimentEnabledProvider(a){var b=\nthis.experimentEnabledProviders.get(a);b||(b=ci(this.stateProvider,c=>(c=c[a])?!c.disabled:!1),this.experimentEnabledProviders.set(a,b));return b}dispose(){wna(this);this.stateProvider.dispose();}}',
+    'var svc={getMendelFlags:async()=>g(async w=>{var x=e,y=e;try{let z=y(await x(w.getMendelFlags(Wb(Uia,{}))));return{experimentConfig:z.experimentConfig?{experiments:z.experimentConfig.experiments}:void 0}}finally{x()}})};',
+    'var mN=a=>{var b=btb(),c=oLb(a);return(a=b?b[a]:c)?!a.disabled:!1};\nfunction pLb(a){if(a&&!a.disabled&&(a=Number.parseInt(a.payload?.value??"",10),!isNaN(a)))return a}var nN=(a,b)=>{var c=btb(),d=oLb(a);return b};',
+    'async function ale(a){var b=e,c=e;try{if(typeof window!=="undefined"&&window.nativeStorage)try{let f=new fgd(window.nativeStorage);c(await b(f.init()));return{backend:"native-bridge",storageService:f}}catch(f){}return{backend:"web",storageService:null}}finally{b()}}',
+    'function ojc({suggestedFlags:a,onAdd:b}){var [c,d]=B.useState("");return B.createElement("div",null,B.createElement("datalist",{id:"custom-flag-suggestions"}),B.createElement(Uy,{variant:"outline",size:"sm"},"Add"))}',
+    'function Lyd({conversationId:a}){return "native:"+a}',
+    'function _composer(Sc,d){return {portal:nw.createPortal(null,null),contextUsageIndicator:Sc&&d?B.createElement(Lyd,{conversationId:d}):void 0}}',
+    'var __bootBindings;(function(a){__bootBindings=a})({autonomousMode:void 0,contextUsageIndicator:void 0,getAppVariant:async function(){return{}}})',
+  ].join(';\n');
+
+  // 1. Default custom mode overrides inline native Lyd with stable singleton __agyCtxBinding.Indicator
+  const { output, results } = applyPatches(synth238, { flags: FLAGS });
+  assert.equal(results.length, 5);
+  assert.equal(results[4].mode, 'enhanced-override');
+  assert.doesNotThrow(() => verifyJsSyntax(output));
+  assert.ok(output.includes('__agyResolveExperiments(__agyOk?__agyRaw:void 0)'));
+  assert.ok(output.includes('__agyOvr(a,(c=c[a])?!c.disabled:!1)'));
+  assert.ok(output.includes('B.createElement(__agyCtxBinding.Indicator,{conversationId:d})'));
+  assert.throws(() => PATCH_CONTEXT_INDICATOR.apply(output), PatchError);
+
+  // Execute in VM to verify vVar=x secondary fetch, method reactiveBool, scoped secondaryBool, and stable component identity
+  let scopeMap = undefined;
+  const ctx = vm.createContext({
+    E: { ExperimentWithVariantSchema: 'SchemaStub' },
+    Wb: (_s, init) => ({ ...init }),
+    dia: 'GenReqSchema',
+    yia: 'OverrideSchema',
+    Uia: 'ReqSchema',
+    B: { createElement: (type, props) => ({ type, props }) },
+    nw: { createPortal: () => null },
+    Uy: 'ButtonStub',
+    wna: () => {},
+    g: (fn) => fn({ getMendelFlags: async () => ({ experimentConfig: { experiments: [] } }) }),
+    ci: (_sp, mapper) => ({ evalWith: mapper }),
+    btb: () => scopeMap,
+    oLb: (k) => (k === 'jetski-generative-ui' ? { keyString: k, disabled: false } : undefined),
+    rna: class { set() {} },
+    e: (x) => x,
+    console,
+    Promise,
+    window: undefined,
+  });
+  vm.runInContext(output, ctx);
+
+  const secRes = await ctx.svc.getMendelFlags();
+  assert.ok(secRes.experimentConfig.experiments.some((x) => x.keyString === 'enable-developer-mode'));
+
+  const provider = new ctx.yna({});
+  const reactive = provider.getExperimentEnabledProvider('enable-ui-sidecars');
+  assert.equal(reactive.evalWith({ 'enable-ui-sidecars': { disabled: false } }), true);
+  assert.equal(ctx.mN('jetski-generative-ui'), true);
+
+  ctx.__agySetOvrMap({ 'enable-ui-sidecars': false, 'jetski-generative-ui': false, 'cortex-snapshot-revert': true });
+  assert.equal(reactive.evalWith({ 'enable-ui-sidecars': { disabled: false } }), false);
+  assert.equal(ctx.mN('jetski-generative-ui'), false);
+  assert.equal(ctx.mN('cortex-snapshot-revert'), true);
+  scopeMap = { 'jetski-generative-ui': { disabled: false } };
+  assert.equal(ctx.mN('jetski-generative-ui'), false);
+
+  const r1 = ctx._composer(true, 'c1').contextUsageIndicator;
+  const r2 = ctx._composer(true, 'c1').contextUsageIndicator;
+  assert.equal(r1.type, ctx.__agyCtxBinding.Indicator);
+  assert.equal(r1.type, r2.type);
+  assert.equal(typeof ctx.__agyCtxBinding._derive, 'function');
+
+  // 2. polyfill and stock preserve inline native Lyd untouched
+  const poly = PATCH_CONTEXT_INDICATOR.apply(synth238, { indicatorMode: 'polyfill' });
+  assert.equal(poly.mode, 'native-bypassed');
+  assert.equal(poly.noop, true);
+  assert.equal(poly.code, synth238);
+
+  const stock = PATCH_CONTEXT_INDICATOR.apply(synth238, { indicatorMode: 'stock' });
+  assert.equal(stock.mode, 'stock-native');
+  assert.equal(stock.noop, true);
+  assert.equal(stock.code, synth238);
+
+  // 3. custom falls back gracefully to inline native Lyd if an internal hook breaks
+  const brokenHook = synth238.replace('optimisticState:d,trueState:f', 'renamedOpt:d,renamedTrue:f');
+  const fb = PATCH_CONTEXT_INDICATOR.apply(brokenHook, { indicatorMode: 'custom' });
+  assert.equal(fb.mode, 'native-fallback');
+  assert.equal(fb.noop, true);
+  assert.equal(fb.code, brokenHook);
 });
 
 // ---------------------------------------------------------------------------
