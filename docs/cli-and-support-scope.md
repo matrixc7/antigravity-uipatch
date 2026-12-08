@@ -104,7 +104,7 @@ node antigravity_uipatch.mjs verify
 
 ### 2.2 内嵌实验开关全景静态扫描（`tools/inspect_flags.mjs`）
 
-无需解压落盘，直接从 `language_server` 内存提取 `main.js`、经 `flexRe()` 自动解析当前构建压缩后的读取器符号（兼容 `2.31`–`2.37` 自由函数与 `2.38+` 原型方法 / 作用域 Hook 及 `$` 前缀符号），列出本机客户端的全部 `customFlag` 门控关系与直读 / 次级 Mendel 调用点（以 `2.38.0-1` 为例：共 **117 个 `customFlag`** 与 **33 处直读 / 次级 Mendel 字面量调用点，按 `reader+key` 去重后为 29 组、覆盖 27 个唯一实验键**；耗时约 `0.1s`）：
+无需解压落盘，直接从 `language_server` 内存提取 `main.js`、经 `flexRe()` 自动解析当前构建压缩后的读取器符号（兼容 `2.31`–`2.37` 自由函数、`2.38+` 原型方法 / 作用域 Hook、`$` 前缀符号及 `2.39+` 逗号合并声明），列出本机客户端的全部 `customFlag` 门控关系与直读 / 次级 Mendel 调用点（以 `2.39.0-1` 为例：共 **121 个 `customFlag`** 与 **33 处直读 / 次级 Mendel 字面量调用点，按 `reader+key` 去重后为 29 组、覆盖 27 个唯一实验键**；耗时约 `0.1s`）：
 
 ```bash
 node tools/inspect_flags.mjs
@@ -161,7 +161,7 @@ node --test tests/
 | 项目 | 状态 |
 |---|---|
 | 平台 | Linux x86-64（已实测验证） |
-| Antigravity | 当前 `main` 主线适用 `>= 2.31.0`（已实测 `2.31.0-1` / `CL 1017595969` 至 `2.38.0-1` / `CL 1035709027`，Electron `44.9.1`；实际兼容性以只读 `self-test` 为准，旧版本请切换至仓库相近 Tag） |
+| Antigravity | 当前 `main` 主线适用 `>= 2.31.0`（已实测 `2.31.0-1` / `CL 1017595969` 至 `2.39.0-1` / `CL 1038497264`，Electron `44.9.1`；实际兼容性以只读 `self-test` 为准，旧版本请切换至仓库相近 Tag） |
 | Node.js | `>= 18`（仅使用内置标准库 API） |
 | 运行依赖 | 仅 Node.js 标准库，无第三方 npm 依赖 |
 

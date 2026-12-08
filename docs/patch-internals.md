@@ -105,7 +105,7 @@ Electron 的 `app.asar` 采用 Chromium Pickle 封装的定长前导头 + JSON �
 
 ## 4. `main.js` 五处结构化前端汇聚点补丁详解
 
-在提取出的 `548` 个归档条目（`540` 个文件 + `8` 个目录）中，除 `main.js` 外的其余 `539` 个文件保持原厂字节不变，仅对核心包 `main.js`（`2.31.0-1` 为 `11,871,831` → `11,917,108` 字节；`2.35.0-1` / `CL 1028447422` 为 `12,798,818` → `12,844,094` 字节；`2.38.0-1` / `CL 1035709027` 为 `13,801,621` → `13,846,993` 字节）施加以下 **5 处结构化唯一锚点补丁**（以下括号内符号以 `2.31.0-1` / `CL 1017595969` 构建为例，实际运行期均经 `flexRe()` 与 `matchUnique()` / `resolveUniqueIdentifier()` 自动捕获并容忍折行）：
+在提取出的 `548` 个归档条目（`540` 个文件 + `8` 个目录）中，除 `main.js` 外的其余 `539` 个文件保持原厂字节不变，仅对核心包 `main.js`（`2.31.0-1` 为 `11,871,831` → `11,917,108` 字节；`2.35.0-1` / `CL 1028447422` 为 `12,798,818` → `12,844,094` 字节；`2.38.0-1` / `CL 1035709027` 为 `13,801,621` → `13,846,993` 字节；`2.39.0-1` / `CL 1038497264` 为 `14,302,368` → `14,347,741` 字节）施加以下 **5 处结构化唯一锚点补丁**（以下括号内符号以 `2.31.0-1` / `CL 1017595969` 构建为例，实际运行期均经 `flexRe()` 与 `matchUnique()` / `resolveUniqueIdentifier()` 自动捕获并容忍折行）：
 
 ### 4.1 补丁 1：`mendel-native-baseline`（`Ola()` 启动预热 + Google 原生基线回退）
 
@@ -144,7 +144,7 @@ Electron 的 `app.asar` 采用 Chromium Pickle 封装的定长前导头 + JSON �
 | `reactiveBool` | `2.31`–`2.37` 去虚化函数 `jh(a.stateProvider,...)`，或 `2.38+` 类方法 `getExperimentEnabledProvider(a)` 内 `ci(this.stateProvider,c=>(c=c[a])?!c.disabled:!1)` | 通过带反向引用的统一结构正则捕获接收者与变量名并外包 `__agyOvr(...)`，使全部响应式布尔流实时响应覆盖（不篡改 `stateProvider` 基线字典） |
 | `flagOverrideSync` | `Tla` 构造器内 `this.flagOverrideSync=new Mla(...)` | 记录 `globalThis.__agyLsClient = __agySelf.lsClient`（供遥测指示器增量拉取统计），注册刷新回调至 `this.__agyDisposeNotifier`，包装 `this.flagOverrideSync.set(m)` 使其在入队 RPC 前同步调用 `__agySetOvrMap(m)` 触发即时通知，并在 best-effort RPC 前后刷新 `stateProvider`（内层 `try/catch` 吞掉预期的 `permission_denied`） |
 | `providerDispose` | `Tla.prototype.dispose()` | 在释放 `stateProvider` 前自动调用 `this.__agyDisposeNotifier()`，避免多实例重建时残留回调 |
-| `secondaryBool` | `2.31`–`2.37` `var IT=a=>(a=NMb(a))?!a.disabled:!1,`，或 `2.38+` 含作用域查询 `var mN=a=>{var b=btb(),c=oLb(a);return(a=b?b[a]:c)?!a.disabled:!1};`（与 `nN` 间可隔 `pLb`） | 双形态合并断言唯一命中 `1` 次，在全部 React Hooks 执行完毕后外包 `__agyOvr(...)`（遵守 Hooks 调用顺序规则），使次级通道布尔读取同样响应本地覆盖 |
+| `secondaryBool` | `2.31`–`2.37` `var IT=a=>(a=NMb(a))?!a.disabled:!1,`，或 `2.38+` 含作用域查询 `var mN=a=>{...};` / `2.39+` 逗号合并声明 `,lM=a=>{var b=qvb(),c=aQb(a);return(a=b?b[a]:c)?!a.disabled:!1};`（与整型 Hook 间可隔辅助解析函数） | 双形态合并断言唯一命中 `1` 次，捕获并原样保留 `var`/`let`/`const` 或 `,` 声明前缀，在全部 React Hooks 执行完毕后外包 `__agyOvr(...)`（遵守 Hooks 调用顺序规则），使次级通道布尔读取同样响应本地覆盖 |
 | `storageInit` | `async function hhd(a){...}` | 通过函数头跳板外包 `__agyBindStorage(await __agyRawStorageInit(a))`：在 `storageService` 初始化完成后立即同步当前 `customFlagOverrides`、执行一次性同源旧 `localStorage` 迁移、首次未设置时默认写入 `contextUsageIndicatorEnabled = "true"`（用户手动关闭后永久保留），并订阅 `storageService.onDidChange`（涵盖本地拨动、`Reset overrides` 及跨窗口 `nativeStorage.onChanged` 广播） |
 
 ### 4.4 补丁 4：`flag-picker-scrollable`（`Developer` 面板向上可滚动开关选择器）

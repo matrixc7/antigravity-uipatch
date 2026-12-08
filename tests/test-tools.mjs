@@ -140,4 +140,12 @@ test('parseFrontendFlags resolves Antigravity 2.38 method readers, $-prefixed ho
       'max-best-of-n',
     ]
   );
+
+  // Antigravity 2.39 coalesced comma-separated `var ...,lM=...;` and `,$vc=...;`
+  const coalesced = sample
+    .replace('var $lc=a=>', 'var _prev=0,$lc=a=>')
+    .replace('var mN=a=>', 'var ZPb=null,oLbRef=0,mN=a=>');
+  const cRes = parseFrontendFlags(coalesced);
+  assert.deepEqual(cRes.symbols, symbols);
+  assert.equal(cRes.mendel.length, 7);
 });

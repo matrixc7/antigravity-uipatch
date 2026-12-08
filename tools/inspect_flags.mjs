@@ -110,21 +110,21 @@ export function parseFrontendFlags(js) {
     ).exec(js)?.[1] ?? 'mj';
   const hookSym =
     flexRe(
-      String.raw`(?:var|const|let)\s+([A-Za-z0-9_$]+) = a => \{ var\s+b = ${escapeRe(reactSym)} \(`
+      String.raw`(?:(?<![A-Za-z0-9_$])(?:var|const|let)\s+|,) ([A-Za-z0-9_$]+) = a => \{ (?:var|const|let)\s+b = ${escapeRe(reactSym)} \(`
     ).exec(js)?.[1] ??
     (reactIsMethod
       ? flexRe(
-          String.raw`(?:var|const|let)\s+([A-Za-z0-9_$]+) = ([A-Za-z0-9_$]+) => \{ var\s+[A-Za-z0-9_$]+ = [A-Za-z0-9_$]+ \( \) , ([A-Za-z0-9_$]+) ; if \( [A-Za-z0-9_$]+ \) var\s+([A-Za-z0-9_$]+) = void\s+0 ; else [A-Za-z0-9_$]+ : \{ try \{ \4 = [A-Za-z0-9_$]+ \( \) ; break\s+[A-Za-z0-9_$]+ \} catch \{ \} \4 = void\s+0 \} var\s+[A-Za-z0-9_$]+ = \( \3 = \4 \) == null \? void\s+0 : \3 \. ${escapeRe(reactSym)} \( \2 \)`
+          String.raw`(?:(?<![A-Za-z0-9_$])(?:var|const|let)\s+|,) ([A-Za-z0-9_$]+) = ([A-Za-z0-9_$]+) => \{ (?:var|const|let)\s+[A-Za-z0-9_$]+ = [A-Za-z0-9_$]+ \( \) , ([A-Za-z0-9_$]+) ; if \( [A-Za-z0-9_$]+ \) var\s+([A-Za-z0-9_$]+) = void\s+0 ; else [A-Za-z0-9_$]+ : \{ try \{ \4 = [A-Za-z0-9_$]+ \( \) ; break\s+[A-Za-z0-9_$]+ \} catch \{ \} \4 = void\s+0 \} (?:var|const|let)\s+[A-Za-z0-9_$]+ = \( \3 = \4 \) == null \? void\s+0 : \3 \. ${escapeRe(reactSym)} \( \2 \)`
         ).exec(js)?.[1]
       : null) ??
     'IX';
   const legacySecMatch = flexRe(
-    String.raw`var\s+([A-Za-z0-9_$]+) = a => \( a = ([A-Za-z0-9_$]+) \( a \) \) \? ! a \. disabled : !1 , ([A-Za-z0-9_$]+) = \( a , b \) => \{ var\s+c = \2 \( a \)`
+    String.raw`(?:(?<![A-Za-z0-9_$])(?:var|let|const)\s+|,) ([A-Za-z0-9_$]+) = a => \( a = ([A-Za-z0-9_$]+) \( a \) \) \? ! a \. disabled : !1 , ([A-Za-z0-9_$]+) = \( a , b \) => \{ (?:var|let|const)\s+c = \2 \( a \)`
   ).exec(js);
   const scopedSecMatch = legacySecMatch
     ? null
     : flexRe(
-        String.raw`var\s+([A-Za-z0-9_$]+) = ([A-Za-z0-9_$]+) => \{ var\s+([A-Za-z0-9_$]+) = ([A-Za-z0-9_$]+) \( \) , ([A-Za-z0-9_$]+) = ([A-Za-z0-9_$]+) \( \2 \) ; return \( \2 = \3 \? \3 \[ \2 \] : \5 \) \? ! \2 \. disabled : !1 \} [;,] (?:function\s+[A-Za-z0-9_$]+ \( [^)]* \) \{ [^}]* parseInt [^}]* \} var\s+)?([A-Za-z0-9_$]+) = \( [A-Za-z0-9_$]+ , [A-Za-z0-9_$]+ \) => \{ var\s+[A-Za-z0-9_$]+ = \4 \( \) , [A-Za-z0-9_$]+ = \6 \(`
+        String.raw`(?:(?<![A-Za-z0-9_$])(?:var|let|const)\s+|,) ([A-Za-z0-9_$]+) = ([A-Za-z0-9_$]+) => \{ (?:var|let|const)\s+([A-Za-z0-9_$]+) = ([A-Za-z0-9_$]+) \( \) , ([A-Za-z0-9_$]+) = ([A-Za-z0-9_$]+) \( \2 \) ; return \( \2 = \3 \? \3 \[ \2 \] : \5 \) \? ! \2 \. disabled : !1 \} [;,] (?:(?:function\s+[A-Za-z0-9_$]+ \( [^)]* \) \{ [^}]* parseInt [^}]* \} )?(?:var|let|const)\s+)?([A-Za-z0-9_$]+) = \( [A-Za-z0-9_$]+ , [A-Za-z0-9_$]+ \) => \{ (?:var|let|const)\s+[A-Za-z0-9_$]+ = \4 \( \) , [A-Za-z0-9_$]+ = \6 \(`
       ).exec(js);
   const secBoolSym = legacySecMatch?.[1] ?? scopedSecMatch?.[1] ?? 'FS';
   const secIntSym = legacySecMatch?.[3] ?? scopedSecMatch?.[7] ?? 'GS';

@@ -1110,7 +1110,7 @@ export const PATCH_MENDEL_OVERRIDES = {
     const legacySecHits = [
       ...js.matchAll(
         flexRe(
-          String.raw`var\s+([A-Za-z0-9_$]+) = a => \( a = ([A-Za-z0-9_$]+) \( a \) \) \? ! a \. disabled : !1 , (?=[A-Za-z0-9_$]+ = \( a , b \) => \{ var\s+c = \2 \( a \))`,
+          String.raw`((?<![A-Za-z0-9_$])(?:var|let|const)\s+|,) ([A-Za-z0-9_$]+) = a => \( a = ([A-Za-z0-9_$]+) \( a \) \) \? ! a \. disabled : !1 ,(?=\s*[A-Za-z0-9_$]+ = \( a , b \) => \{ (?:var|let|const)\s+c = \3 \( a \))`,
           'g'
         )
       ),
@@ -1118,7 +1118,7 @@ export const PATCH_MENDEL_OVERRIDES = {
     const scopedSecHits = [
       ...js.matchAll(
         flexRe(
-          String.raw`var\s+([A-Za-z0-9_$]+) = ([A-Za-z0-9_$]+) => \{ var\s+([A-Za-z0-9_$]+) = ([A-Za-z0-9_$]+) \( \) , ([A-Za-z0-9_$]+) = ([A-Za-z0-9_$]+) \( \2 \) ; return \( \2 = \3 \? \3 \[ \2 \] : \5 \) \? ! \2 \. disabled : !1 \} ([;,]) (?=(?:function\s+[A-Za-z0-9_$]+ \( [^)]* \) \{ [^}]* parseInt [^}]* \} var\s+)?[A-Za-z0-9_$]+ = \( [A-Za-z0-9_$]+ , [A-Za-z0-9_$]+ \) => \{ var\s+[A-Za-z0-9_$]+ = \4 \( \) , [A-Za-z0-9_$]+ = \6 \()`,
+          String.raw`((?<![A-Za-z0-9_$])(?:var|let|const)\s+|,) ([A-Za-z0-9_$]+) = ([A-Za-z0-9_$]+) => \{ (?:var|let|const)\s+([A-Za-z0-9_$]+) = ([A-Za-z0-9_$]+) \( \) , ([A-Za-z0-9_$]+) = ([A-Za-z0-9_$]+) \( \3 \) ; return \( \3 = \4 \? \4 \[ \3 \] : \6 \) \? ! \3 \. disabled : !1 \} ([;,])(?=\s*(?:(?:function\s+[A-Za-z0-9_$]+ \( [^)]* \) \{ [^}]* parseInt [^}]* \} )?(?:var|let|const)\s+)?[A-Za-z0-9_$]+ = \( [A-Za-z0-9_$]+ , [A-Za-z0-9_$]+ \) => \{ (?:var|let|const)\s+[A-Za-z0-9_$]+ = \5 \( \) , [A-Za-z0-9_$]+ = \7 \()`,
           'g'
         )
       ),
@@ -1133,14 +1133,15 @@ export const PATCH_MENDEL_OVERRIDES = {
     let secFull;
     let secReplacement;
     if (legacySecHits.length === 1) {
-      const [full, secFn, secHook] = legacySecHits[0];
+      const [full, secPrefix, secFn, secHook] = legacySecHits[0];
       secFull = full;
-      secReplacement = `var ${secFn}=a=>__agyOvr(a,(a=${secHook}(a))?!a.disabled:!1),`;
+      secReplacement = `${secPrefix}${secFn}=a=>__agyOvr(a,(a=${secHook}(a))?!a.disabled:!1),`;
     } else {
-      const [full, secFn, secArg, scopeVar, scopeFn, resVar, secHook, secTerm] = scopedSecHits[0];
+      const [full, secPrefix, secFn, secArg, scopeVar, scopeFn, resVar, secHook, secTerm] =
+        scopedSecHits[0];
       secFull = full;
       secReplacement =
-        `var ${secFn}=${secArg}=>{var ${scopeVar}=${scopeFn}(),${resVar}=${secHook}(${secArg});` +
+        `${secPrefix}${secFn}=${secArg}=>{var ${scopeVar}=${scopeFn}(),${resVar}=${secHook}(${secArg});` +
         `return __agyOvr(${secArg},(${secArg}=${scopeVar}?${scopeVar}[${secArg}]:${resVar})?!${secArg}.disabled:!1)}${secTerm}`;
     }
     const [storageFull, storageInitFn] = matchUnique(

@@ -1205,6 +1205,16 @@ test('Antigravity 2.38 bundle shapes: vVar=x, method reactiveBool, scoped second
   assert.equal(fb.mode, 'native-fallback');
   assert.equal(fb.noop, true);
   assert.equal(fb.code, brokenHook);
+
+  // 4. Antigravity 2.39 coalesced comma-separated `var ...,lM=...;` declarator preserves `,` prefix and syntax
+  const coalesced239 = synth238.replace(
+    'var mN=a=>{',
+    'var ZPb=null,aQb=a=>oLb(a),mN=a=>{'
+  );
+  const { output: out239, results: res239 } = applyPatches(coalesced239, { flags: FLAGS });
+  assert.equal(res239.length, 5);
+  assert.ok(out239.includes(',mN=a=>{var b=btb(),c=oLb(a);return __agyOvr(a,'));
+  assert.doesNotThrow(() => verifyJsSyntax(out239));
 });
 
 // ---------------------------------------------------------------------------
