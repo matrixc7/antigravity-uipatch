@@ -11,9 +11,12 @@
 # 2. Root 权限信任边界（切勿指向普通用户可写目录）：
 #    由于 Hook 以 root 身份执行，脚本本身及其所有上级父目录必须归属 `root:root` 且对普通用户不可写。
 #    请勿直接将 Exec 指向克隆在 `/home/<user>/...` 下的工作副本（否则构成标准本地提权面）。
-#    推荐先将脚本安装至系统只读路径后再生成 Hook：
+#    推荐先将入口脚本与 lib/ 目录一并安装至系统只读路径后再生成 Hook：
 #      sudo install -D -o root -g root -m 0755 antigravity_uipatch.mjs \
 #        /usr/local/share/antigravity-uipatch/antigravity_uipatch.mjs
+#      sudo install -d -o root -g root -m 0755 /usr/local/share/antigravity-uipatch/lib
+#      sudo install -o root -g root -m 0644 lib/*.mjs \
+#        /usr/local/share/antigravity-uipatch/lib/
 #      sudo node /usr/local/share/antigravity-uipatch/antigravity_uipatch.mjs pacman-hook \
 #        --user <你的桌面用户名> \
 #        --script-path /usr/local/share/antigravity-uipatch/antigravity_uipatch.mjs \

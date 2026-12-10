@@ -59,12 +59,16 @@
    ```bash
    sudo node ~/antigravity-uipatch/antigravity_uipatch.mjs sync --user "$USER"
    ```
-2. **Pacman 自动更新 Hook**（推荐，适用于 Arch Linux / EndeavourOS / CachyOS）：
-   Pacman Hook 以 `root` 身份直接经 `execv(3)` 执行（不经过 shell，不展开 `~`）。**切勿在 Hook 中直接指向普通用户主目录下的可写脚本**，应先将单文件脚本安装至 `root:root` 拥有的系统只读路径，再由 `pacman-hook` 经权限链审计后生成 Hook：
+2. **Pacman 自动更新 Hook**（可选方式，适用于 Arch Linux / EndeavourOS / CachyOS）：
+   Pacman Hook 以 `root` 身份直接经 `execv(3)` 执行（不经过 shell，不展开 `~`）。**切勿在 Hook 中直接指向普通用户主目录下的可写脚本**，应先将入口脚本与 `lib/` 模块一并安装至 `root:root` 拥有的系统只读路径，再由 `pacman-hook` 经权限链审计后生成 Hook：
    ```bash
    sudo install -D -o root -g root -m 0755 \
      ~/antigravity-uipatch/antigravity_uipatch.mjs \
      /usr/local/share/antigravity-uipatch/antigravity_uipatch.mjs
+   sudo install -d -o root -g root -m 0755 /usr/local/share/antigravity-uipatch/lib
+   sudo install -o root -g root -m 0644 \
+     ~/antigravity-uipatch/lib/*.mjs \
+     /usr/local/share/antigravity-uipatch/lib/
 
    sudo node /usr/local/share/antigravity-uipatch/antigravity_uipatch.mjs pacman-hook \
      --user "$USER" \
@@ -121,7 +125,7 @@ node verify_live.mjs
 
 ### 2.4 离线单元测试套件
 
-包含 **27 项自动化测试**（`25` 项核心单元与回归测试 + `2` 项扫描工具测试），覆盖合成 ASAR 逐字节往返与单条目替换隔离性、ASAR `link` 节点容错、备份配对判定与已挂钩时坏备份拒绝、STORE/DEFLATE ZIP 解压与 CRC32 损坏拦截、ZIP 路径穿越拦截与 `tzdata` 归档排除、全部 5 处 `2.38+` 结构化前端补丁与 V8 语法校验、Closure 压缩符号重命名与折行及 `2.39` 逗号合并声明自适应、VM 沙盒验证 Google 原生基线与双向覆盖语义、主/次通道成功空表清缓存与错误保留 last-known-good、`clientStorageFeature` + `nativeStorage` 跨随机端口持久化与预热失败重试、上下文指示器 `_derive` 数据修正与 React 渲染及 `t/s [Off | Turn | Avg]` 持久化、本地覆盖即时通知与 `dispose` 注销、`commitPatchedUi()` 提交清理，以及极简 `.desktop` `Exec=` 只读解析（`readDesktopBundleEnv()`）：
+离线测试位于 `tests/`，覆盖 ASAR 逐字节往返与追加替换、备份配对与已挂钩坏备份拒绝、ZIP 解压 / CRC32 / 路径穿越拦截、`tzdata` 归档排除、5 处前端补丁的锚点弹性与 V8 语法校验、Mendel 运行时基线与覆盖持久化、上下文指示器指标推导与组件渲染、目录提交清理、极简 `.desktop` `Exec=` 只读解析以及 `tools/inspect_flags.mjs` 扫描逻辑：
 
 ```bash
 node --test tests/
@@ -137,7 +141,7 @@ node --test tests/
 - **不分发完整第三方编译产物**：仓库不包含完整的 Antigravity Web UI 编译包或其提取资源；所有前端文件均在用户本机安装时从本机 `language_server` 实时提取。源码中仅含少量用于唯一匹配的原厂代码锚点字符串及默认免责声明基线载荷（`third-party-tools-disclaimer-text`），不构成可用软件再分发。
 - **故障闭合（Fail-Closed）与先预备后提交顺序**：任何锚点出现次数不为 `1`、ZIP 条目 CRC32 不符或修改后未通过 V8 `vm.Script` 语法解析时，脚本在暂存阶段即安全中止（退出码 `3`）；`install` / `sync` 均先在暂存目录完成新前端包的完整构建与校验（`preparePatchedUi`），确认无误后才改写 `app.asar` 并原子切换目录（`commitPatchedUi`），绝不留下半成品或白屏包。
 - **`--dry-run` 全局零写入与按命令前置预检**：所有子命令在 `--dry-run` 模式下绝不新增、修改或删除任何文件与目录，并按各自职责执行只读预检，使可只读判定的失败场景在预演中以相同退出码提前暴露。
-- **UI 切换失败即关闭**：`commitPatchedUi()` 先将旧外置 UI 目录重命名为同级 `.externalui-old-*`，再将 staging 目录重命名为正式路径，仅在确认成功后删除旧副本；若替换失败，清理 staging 目录、保留旧目录并在错误信息中输出旧路径与重跑 `repair` 提示（不做复杂回滚重试）。
+- **UI 切换失败即关闭**：先将旧外置 UI 目录重命名为同级临时备份目录，再将暂存目录重命名为正式路径，仅在确认成功后删除旧副本；若替换失败，清理暂存目录、保留旧副本并在错误信息中给出旧路径与重跑 `repair` 提示。
 - **不删除用户数据**：`extract` 只允许写入新建或空目录，对非空目录与非目录路径直接以退出码 `3` 拒绝（绝不递归清空）。
 - **单用户桌面信任边界与 Root Hook 审计**：本工具面向单用户个人 Linux 桌面，普通写入依赖操作系统原生路径语义（`$HOME`、`--ui-dir` 或 `/tmp` 为符号链接均可正常工作），不防同 UID 恶意进程或多用户对抗竞态；`pacman-hook --write` 在写入前沿 `fs.realpathSync()` 解析后的物理祖先链逐级检查 `uid === 0` 且 `(mode & 0o022) === 0`，防止误将 Root Hook 指向普通用户可写目录。
 - **内容级配对还原与备份刷新**：`restore` 在写回备份前验证“对备份重施钩子能否逐字节复现当前 `app.asar`”，防止跨版本误还原导致客户端降级。当前 `app.asar` 为未挂钩原版时，若备份缺失、不同或已损坏则直接以当前原版覆盖重建（不再保留 `app.asar.orig.unusable-*` 副本，也不再写出未使用的 `app.asar.orig.json` 与 `app.asar.unpacked.orig`）；若 `app.asar` 已含钩子且备份缺失、损坏或失配，则以退出码 `3` 拒绝中止。
@@ -160,15 +164,15 @@ node --test tests/
 | 项目 | 状态 |
 |---|---|
 | 平台 | Linux x86-64（已实测验证） |
-| Antigravity | 当前 `main` 主线适用 `>= 2.38`（已实测 `2.38.0-1` 与 `2.39.0-1` / `CL 1038497264`，Electron `44.9.1`；`2.31`–`2.37` 请切换仓库历史 Tag `v2.38` / `v2.37` / `v2.35` / `v2.31`，实际兼容性以只读 `self-test` 为准） |
+| Antigravity | 当前 `main` 主线适用 `>= 2.39`（已实测 `2.39.0-1` / `CL 1038497264`，静态开关基线已对齐该版本；`2.38` 完整开关表与 `2.31`–`2.37` 兼容分支请切换仓库历史 Tag `v2.38` / `v2.37` / `v2.35` / `v2.31`，实际兼容性以只读 `self-test` 为准） |
 | Node.js | `>= 18.3`（仅使用内置标准库 API，含 `node:util` 的 `parseArgs`；无内置 `zlib.crc32` 时由 22 行 `CRC32_TABLE` 回退） |
 | 运行依赖 | 仅 Node.js 标准库，无第三方 npm 依赖 |
 
 ### 4.2 补丁对象与前端结构
 
 - 仅替换 ASAR 中的固定普通打包条目 `dist/languageServer.js`；绝不修改 `language_server` 二进制。
-- 5 处前端补丁经 `flexRe()` 面向 `>= 2.38` 的已验证结构签名（自动捕获 Closure Compiler 重命名的标识符与 `$` 前缀符号，并容忍任意词法边界换行）。若上游改动目标结构导致匹配数不为 `1`，工具均以退出码 `3` fail-closed 中止（`--indicator-mode stock` 可跳过指示器覆写，不再提供 `polyfill` 或静默 `native-fallback`）。
-- 底部开关选择器组件（`EGb()`）由 `findMatchingBrace()`（跳过引号及转义）配合嵌套 `function <name>(` 检查定位函数体边界，并由后续 V8 `vm.Script` 语法校验兜底。
+- 5 处前端补丁面向 `>= 2.39` 的已验证结构签名（自动捕获 Closure Compiler 重命名的标识符与 `$` 前缀符号，并容忍词法边界换行）。若上游改动目标结构导致匹配数不为 `1`，工具以退出码 `3` fail-closed 中止（`--indicator-mode stock` 可跳过指示器覆写，不再提供 `polyfill` 或静默 `native-fallback`）。
+- 底部开关选择器组件通过跳过引号与转义的括号匹配配合嵌套函数声明检查定位函数体边界，并由后续 V8 `vm.Script` 语法校验兜底。
 
 ### 4.3 ASAR / ZIP 格式范围
 
@@ -177,7 +181,7 @@ node --test tests/
 
 ### 4.4 桌面启动器 `Exec=` 只读解析范围
 
-- 本工具所有子命令均**只读检查、绝不改写** `~/.local/share/applications/antigravity.desktop`，且不会用 `.desktop` 中的旧路径反过来覆盖 `install` / `sync` / `repair` 的默认输出目录（`~/.local/share/antigravity-externalui`）；仅在 `verify` 中使用 `readDesktopBundleEnv()` 读取常见 `Exec=env AGY_UI_BUNDLE=<dir> <program>` 赋值（支持基本双引号、转义与 `%%` → `%`，同名赋值后胜出，忽略程序名后的参数）。
+- 本工具所有子命令均**只读检查、绝不改写** `~/.local/share/applications/antigravity.desktop`，且不会用 `.desktop` 中的旧路径覆盖默认输出目录（`~/.local/share/antigravity-externalui`）；仅在 `verify` 中读取常见 `Exec=env AGY_UI_BUNDLE=<dir> <program>` 赋值（支持基本双引号、转义与 `%%` → `%`，同名赋值后胜出，忽略程序名后的参数）。
 - `env -S`、复杂 `env` 选项或自定义 shell 包装器均视为未配置并仅作信息提示，不影响实际启动。
 
 ### 4.5 路径与权限边界
@@ -187,15 +191,14 @@ node --test tests/
 
 ### 4.6 持久化与并发边界
 
-- 持久层复用上游内置 `clientStorageFeature`（`window.nativeStorage` → `~/.config/Antigravity/app_storage.json`）；本工具绑定该 `storageService` 的同步缓存与 `onDidChange` 事件流，并在主 Mendel 请求前通过 `__agyHydrateDevStorage()`（`2000ms` 超时保护，失败允许重试）预热内存覆盖表。
+- 持久层复用上游内置 `clientStorageFeature`（`window.nativeStorage` → `~/.config/Antigravity/app_storage.json`）；本工具绑定该 `storageService` 的同步缓存与 `onDidChange` 事件流，并在主 Mendel 请求前以 `2000ms` 超时保护（失败允许重试）预热内存覆盖表。
 - 不保留早期版本的同源 `window.localStorage` 旧数据迁移与 `indicatorPinTps === "true"` 旧布尔偏好兼容，也不保证跨窗口事务强一致性。
 
 ### 4.7 账号与实验表解析语义
 
-- 主通道（`Ola()`）与次级通道（`Qt().getMendelFlags`）共用 `__agyResolveExperiments()` 与 `__agyNormalizeMendel()`：
-  - **服务端成功返回非空数组**：更新 `__agyLastGood` 并原样保留线上实验表，仅确保 `FLAGS`（`enable-developer-mode` 与 `enable-context-usage-indicator`）开启；
-  - **服务端成功返回空数组 `[]`**（含网关模式常见响应 `{"experimentConfig":{}}`）：视为服务端撤回实验表，清空 `__agyLastGood` 并采用静态观测基线（`41 + 7`）；若外层 `experimentConfig` 缺失，按未知/异常响应保留上一次缓存；
-  - **RPC 请求抛出异常**：两条通道均捕获异常并回退至 `__agyLastGood`（从未成功拉取过实时表时回退静态基线）。
+  - **服务端成功返回非空数组**：更新缓存并原样保留线上实验表，仅确保 `enable-developer-mode` 开启；
+  - **服务端成功返回空数组 `[]`**（含网关模式常见响应 `{"experimentConfig":{}}`）：视为服务端撤回实验表，清空缓存并采用按 `2.39` 裁剪后的静态观测基线（`26` 布尔 + `7` 字符串）；若外层 `experimentConfig` 缺失，按未知/异常响应保留上一次缓存；
+  - **RPC 请求抛出异常**：两条通道均捕获异常并回退至上一次成功的实时表（从未成功拉取过时回退静态基线）。
 
 ### 4.8 退出码契约
 

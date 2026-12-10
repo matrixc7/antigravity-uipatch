@@ -1,6 +1,15 @@
-# 补丁架构与脚本实现详解（`antigravity_uipatch.mjs`）
+# 补丁架构与实现详解
 
-> 本文档面向开发者、系统管理员与逆向工程研究人员，详细解析 `antigravity_uipatch.mjs` 的无依赖内部实现：包括尾部追加式 Electron ASAR 读写算法、`language_server` 双内嵌 ZIP 归档识别与纯 `node:zlib` CRC32 解压器、`main.js` 五处前端汇聚点补丁（含双通道共享实验解析器、`window.nativeStorage` 跨随机端口磁盘持久化桥接与上下文及推理遥测指示器）、极简只读桌面启动器解析函数 `readDesktopBundleEnv()`、暂存目录失败即关闭切换与备份配对校验，以及 Pacman Hook 的 Root 祖先链检查。
+> 本文档面向开发者与逆向工程研究人员，说明 `antigravity-uipatch` 的扁平零依赖模块布局、尾部追加式 ASAR 读写、内嵌 ZIP 提取、`main.js` 五处前端补丁（采用真实 ES2022 函数序列化注入）、极简启动器 `Exec=` 只读解析、失败即关闭切换与配对备份策略。
+
+## 目录结构（零构建、零 npm 依赖）
+
+- `antigravity_uipatch.mjs`：CLI 入口、原子文件写入、备份配对、目录切换与 Pacman Hook 物理祖先链检查。
+- `lib/archive.mjs`：IEEE 802.3 CRC32（优先内置 `zlib.crc32`，低版本查表回退）、内嵌 ZIP 扫描与解压、尾部追加式 ASAR 读写与内容配对校验。
+- `lib/flags.mjs`：共享常量、按 `2.39` 裁剪后的静态基线（`26` 项布尔 + `7` 项字符串）、`FLAGS`（`enable-developer-mode`）、`flexRe` 折行正则工具及与 `tools/inspect_flags.mjs` 共用的 Mendel 锚点正则。
+- `lib/patches.mjs`：5 处 `>= 2.39` `main.js` 结构化锚点补丁、括号匹配定位、批量补丁调度与 `vm.Script` 语法预检。
+- `lib/runtime-mendel.mjs`：注入渲染进程的 Mendel 运行时与向上可滚动 Flag Picker 组件（独立 ES2022 函数，经 `.toString()` 序列化注入）。
+- `lib/runtime-indicator.mjs`：注入渲染进程的上下文用量与推理遥测指示器（平铺导出指标计算纯函数以便直调测试，注入时拼接进 IIFE）。
 
 ---
 
@@ -70,9 +79,9 @@ Electron 的 `app.asar` 采用 Chromium Pickle 封装的定长前导头 + JSON �
 
 即 **2 行注释 + 3 行代码 = 5 行新增**（`if` 条件、`args.push` 与闭合花括号）。
 
-### 2.4 桌面启动器 `Exec=` 的极简只读解析（`readDesktopBundleEnv`）
+### 2.4 桌面启动器 `Exec=` 的极简只读解析
 
-脚本绝不自动创建或改写 `~/.local/share/applications/antigravity.desktop`，也不会用其中的历史路径覆盖 `makePaths()` 的默认输出目录（`~/.local/share/antigravity-externalui`）；仅在 `cmdVerify()` 中调用 `readDesktopBundleEnv()` 匹配 `^Exec=` 行，识别以 `env` 或 `*/env` 开头的标准 `AGY_UI_BUNDLE=<dir>` 赋值（支持基本双引号、转义与 `%%` → `%`，同名多次赋值后胜出，遇到程序名即停止读取）。`env -S`、复杂 `env` 选项或自定义 shell 包装器直接返回 `null`，由 `verify` 提示手动配置方式而不报错阻断。
+脚本绝不自动创建或改写 `~/.local/share/applications/antigravity.desktop`，也不会用其中的历史路径覆盖默认输出目录（`~/.local/share/antigravity-externalui`）；仅在 `verify` 中匹配 `^Exec=` 行，识别以 `env` 或 `*/env` 开头的标准 `AGY_UI_BUNDLE=<dir>` 赋值（支持基本双引号、转义与 `%%` → `%`，同名多次赋值后胜出，遇到程序名即停止读取）。`env -S`、复杂 `env` 选项或自定义 shell 包装器直接按未配置提示，不报错阻断。
 
 ---
 
@@ -98,24 +107,17 @@ Electron 的 `app.asar` 采用 Chromium Pickle 封装的定长前导头 + JSON �
 
 ## 4. `main.js` 五处结构化前端汇聚点补丁详解
 
-在提取出的 `548` 个归档条目（`540` 个文件 + `8` 个目录）中，除 `main.js` 外的其余 `539` 个文件保持原厂字节不变，仅对核心包 `main.js`（`2.31.0-1` 为 `11,871,831` → `11,917,108` 字节；`2.35.0-1` / `CL 1028447422` 为 `12,798,818` → `12,844,094` 字节；`2.38.0-1` / `CL 1035709027` 为 `13,801,621` → `13,846,993` 字节；`2.39.0-1` / `CL 1038497264` 为 `14,302,368` → `14,347,741` 字节）施加以下 **5 处结构化唯一锚点补丁**（以下括号内符号以 `2.31.0-1` / `CL 1017595969` 构建为例，实际运行期均经 `flexRe()` 与 `matchUnique()` / `resolveUniqueIdentifier()` 自动捕获并容忍折行）：
+在提取出的 Web UI 资源中，除 `main.js` 外其余文件保持原厂字节不变，仅对 `main.js` 施加以下 **5 处结构化唯一锚点补丁**（由 `lib/patches.mjs` 调度，动态捕获 Closure Compiler 重命名的标识符与 `$` 前缀符号并容忍词法边界换行；注入代码均以独立 ES2022 函数维护在 `lib/runtime-mendel.mjs` 与 `lib/runtime-indicator.mjs` 中，经序列化写入并由 `new vm.Script()` 校验语法）：
 
-### 4.1 补丁 1：`mendel-native-baseline`（`Ola()` 启动预热 + Google 原生基线回退）
+### 4.1 补丁 1：`mendel-native-baseline`（启动预热 + Google 原生基线回退）
 
-`MendelExperimentProvider` 的主拉取入口（`Ola(a)`）负责请求 `a.getMendelFlags(Wb(Uia, {}))` 并构造实验键值字典。该补丁自动捕获函数名、Protobuf 消息构造器（`Wb`）、请求 Schema（`Uia`）与 `ExperimentWithVariantSchema` 命名空间（`E`），注入辅助运行时并改造拉取流程：
+定位 `MendelExperimentProvider` 的主拉取入口，注入运行时实例 `__agy` 并改造拉取流程：
 
-1. **启动期异步预热 `__agyHydrateDevStorage()`**：
-   - 在 `Ola(a)` 返回实验表之前首先 `await __agyHydrateDevStorage()`（避免主 Mendel 表先于 `clientStorageFeature` 初始化返回时丢失本地覆盖）；
-   - 通过 Electron 预加载桥接 `window.nativeStorage.getItems()` 读取 `~/.config/Antigravity/app_storage.json` 中的 `jetski.developer.customFlagOverrides`，解析同步至内存覆盖字典 `__agyOvrMap`；
-   - **可重试与有界超时语义**：读取 `window.nativeStorage.getItems()` 带有 `2000ms` 超时保护；若调用抛错或超时，状态复位为 `idle` 以便后续拉取重试；若 `hhd()` 已完成 `storageService` 绑定（`__agyStorageBound === true`），预热快照自动让位。不再维护 `8000ms` 桥接晚挂载宽限期或旧版 `window.localStorage` 回退迁移。
-2. **基线归一化 `__agyNormalizeMendel(list)`**：
-   - 通过捕获到的 Protobuf 消息构造器构造合法 `ExperimentWithVariantSchema` 实例，满足前端每 5 分钟轮询的结构相等性校验；
-   - **当输入列表为空 `[]`**：自动回退构造 Google 原生账号线上实测开启的全部 **41 项前端布尔开关**（`NATIVE_MENDEL_BOOL_FLAGS`）+ **7 项字符串载荷配置**（`NATIVE_MENDEL_STRING_FLAGS`，如 `max-media-attachments = "15"`、`max-best-of-n = "10"` 等）+ **`FLAGS`（`enable-developer-mode` 与 `enable-context-usage-indicator`）**；
-   - **当输入列表非空**：原样保留云端下发的完整实验列表，仅确保 `FLAGS`（`enable-developer-mode` 与 `enable-context-usage-indicator`）处于 `disabled: false`。
-3. **双通道共享解析策略 `__agyResolveExperiments(raw)`**：
-   - **成功且返回非空数组** → 更新 `__agyLastGood` 并原样返回；
-   - **成功但返回空数组 `[]`**（在网关模式下，服务端返回 `{"experimentConfig":{}}`，经 Protobuf 解码后 `experiments` 默认补全为空数组 `[]`）→ 视为服务端撤回实验表（如切换账号或切入网关模式），**清空 `__agyLastGood = null` 并返回 `[]`**，继而由 `__agyNormalizeMendel([])` 启用静态原生基线；
-   - **请求失败（`ok === false` 传入 `undefined`，或顶层缺少整个 `experimentConfig` 子消息）** → 返回 `__agyLastGood || []`，使偶发网络抖动保留已加载的实时表，待网络恢复后自动衔接线上状态。
+1. **启动期异步预热**：在主实验表返回前读取 `window.nativeStorage.getItems()` 中的 `jetski.developer.customFlagOverrides`，带 `2000ms` 超时保护；抛错或超时后复位以便后续重试；若 `clientStorageFeature` 已先完成绑定，预热快照自动让位。不再维护 `8000ms` 宽限期或旧版 `window.localStorage` 回退迁移。
+2. **基线归一化**：通过捕获到的 Protobuf 消息构造器构造合法 `ExperimentWithVariantSchema` 实例：
+   - **当输入列表为空 `[]`**：回退构造按 `2.39` 实测裁剪后的 **26 项前端布尔开关** + **7 项字符串载荷配置** + **`enable-developer-mode`**；
+   - **当输入列表非空**：原样保留云端下发的完整实验列表，仅确保 `enable-developer-mode` 处于 `disabled: false`。
+3. **双通道共享解析策略**：成功且非空时更新缓存并原样返回；成功但为空数组 `[]` 时清空缓存并回退静态基线；请求抛错或缺少 `experimentConfig` 时保留上一次成功的实时表。
 
 由于该归一化位于 `Sla(Fi())` 上游，`baselineRuntimeEnvironment.customFlags`（`enabledByDefault`）天然与 Google 原生账号保持一致：在 `Settings -> Developer -> Custom Flags` 面板中，所有默认开启项初始均呈现为 `0 overrides`，且自动激活了原生的防锁死保护（`getBaseline("developerMode").enabled === true`）。
 
@@ -155,7 +157,7 @@ Electron 的 `app.asar` 采用 Chromium Pickle 封装的定长前导头 + JSON �
 
 ### 4.5 补丁 5：`context-usage-indicator`（洁净室上下文容量与双层推理遥测指示器）
 
-自 `antigravity 2.38.0-1` 起，上游直接在主包内联了基础版原生组件（如 `Lyd({conversationId})`）。`PATCH_CONTEXT_INDICATOR` 采用 **100% 洁净室原创代码**（支持 `>= 2.38`；`2.31`–`2.37` 的 `buildBindings` 插槽适配保留在 `v2.38` 及更早历史 Tag 中），由以下部分组成：
+`lib/runtime-indicator.mjs` 以平铺纯函数实现指标计算与 React 渲染组件，支持 `>= 2.39` 的内联原生指示器覆写（`2.31`–`2.38` 历史版本保留在 `v2.38` 及更早 Tag 中）：
 
 1. **内联覆写与双模式策略（`--indicator-mode`）**：
    - 唯一匹配渲染点 `contextUsageIndicator:<enabled>&&<cid>?<R>.createElement(<Native>,{conversationId:<cid>}):void 0`。
@@ -181,33 +183,7 @@ Electron 的 `app.asar` 采用 Chromium Pickle 封装的定长前导头 + JSON �
 
 ## 5. 原子替换、配对备份、CLI 契约与 Pacman Hook 权限模型
 
-### 5.1 原子文件写入与暂存目录失败即关闭切换
-
-- **`atomicWriteFile()`**：在目标同目录写入 `.tmp-<name>-<pid>-<rand>` 临时文件（继承原文件权限位，root 运行时继承属主），随后调用 `fs.renameSync` 原子替换；失败时清理临时文件并抛错。面向单用户桌面边界，不做根下符号链接遍历或目录 `fsync`。
-- **`preparePatchedUi()` + `commitPatchedUi()`**：
-  1. `preparePatchedUi()` 先在 `fs.mkdtempSync()` 独占创建的 `.externalui-staging-*` 目录中完成解压、CRC32 校验、5 处前端补丁替换与 V8 `vm.Script` 语法验证，并写入 `uipatch.json` 元数据。`install` / `sync` 在改写 `app.asar` **之前**先完成此步骤，避免前端锚点失配留下半更新状态。
-  2. `commitPatchedUi()` 采用简单的失败即关闭替换：若正式目录存在则先改名为同级 `.externalui-old-*`，再将 staging 目录改名为正式目录；成功后再删除 `.externalui-old-*`。若第二步失败，删除 staging 目录、保留 `.externalui-old-*` 并在抛出的 `PatchError`（退出码 `3`）中提示路径与重跑 `repair`。
-
-### 5.2 内容级备份配对校验
-
-备份文件位于 `~/.local/share/antigravity-asar-backup/app.asar.orig`（不再生成未读取的 `.json` 与 `app.asar.unpacked.orig`）。`inspectBackup()` 与 `pairsWith(backupBuf, currentBuf)` 在内存中复核 `backupBuf` 可解析且不含钩子，并与当前 `app.asar` 摘要一致或重施钩子后逐字节一致。`ensurePairedBackup()` 仅区分两种状态：
-- **已挂钩状态（`isHooked === true`）**：若备份缺失、损坏或失配，经 `assertHookedBackupPaired()` 以退出码 `3` 拒绝中止并保留现场文件，提示重装软件包后重新 `install`；
-- **洁净未挂钩状态（`isHooked === false`）**：若备份与当前原版一致则复用，否则直接以当前原版 `atomicWriteFile` 覆盖刷新。
-
-在 `restore` 时，若 `pairsWith()` 不满足且未显式传入 `--force`，同样以退出码 `3` 拒绝写回。
-
-### 5.3 Pacman Hook 的 Root 信任边界与用户归属回收
-
-Pacman `PostTransaction` Hook 由 `libalpm` 以 `root` 身份、`HOME=/root` 环境直接通过 `execv(3)` 调用，脚本实施以下约束：
-
-1. **按解析后的 UID 校验非 Root 目标账号**：当 `uid === 0` 且 `HOME === '/root'` 而未指定 `--user <username>`（或 `AGY_TARGET_USER`）时立即退出（退出码 `2`）；`resolveUserAccount()` 通过 `getent passwd` 解析真实 `uid`/`gid`/`home`，拒绝 `uid === 0`，并使用规范用户名生成 `Exec = /usr/bin/node <scriptPath> sync --user <canonicalUser>`。同步完成后，`reclaimUserOwnership()` 将外置 UI 目录与备份目录归还该用户。
-2. **脚本物理祖先链 Root 检查（`auditRootOwnedChain`）**：`pacman-hook --write` 在写入 Hook 前，沿 `fs.realpathSync()` 解析出的物理祖先链逐级 `stat`，要求每一级均满足 `uid === 0` 且 `(mode & 0o022) === 0`。
-3. **写入前预演**：`pacman-hook --write --dry-run` 执行账号校验与祖先链检查，仅输出目标路径而不创建文件。
-
-### 5.4 `--dry-run` 前置预检与 `verify` 健康判定
-
-- **CLI 解析与 `--dry-run` 预检**：全部脚本使用 Node.js `>= 18.3` 内置的 `node:util` `parseArgs` 解析参数。`install` / `sync` 在 `--dry-run` 模式下复用预读的 `app.asar` 缓冲区调用 `cmdSelfTest()`（内部共享 `checkWebBundleInMemory()`），已挂钩时同时复核 `assertHookedBackupPaired()`；`repair --dry-run` 同样复用 `checkWebBundleInMemory()`；`extract --dry-run` 复用 `assertEmptyOrAbsentDir()` 拦截非空目录；`restore` 与 `pacman-hook --write` 各自校验前置条件且不写磁盘。
-- **`verify` 结构化健康判定**：
-  1. 核验 `app.asar` 已含惰性钩子（`PATCHED`）且经 `inspectBackup()` 确认与 `app.asar.orig` 配对；
-  2. 单次读取外置 `main.js`，校验 `uipatch.json` 为有效对象且包含字符串 `lsVersion.cl` 与 `mainJsSha256`（损坏时仅报告单条错误），核对引擎构建 `CL` 与 SHA256；哈希一致时跳过重复的全量 `vm.Script` 语法解析，缺失或失配时再执行语法检查，并确认 `index.html` 存在；
-  3. 通过 `readDesktopBundleEnv()` 只读检查 `~/.local/share/applications/antigravity.desktop` 中常见 `env AGY_UI_BUNDLE=<dir>` 赋值，若存在则核验目标 `main.js` 可达；任一核心受检项异常则以退出码 `1` 结束。
+- **原子文件写入与目录切换**：写入目标文件时在同目录创建临时文件并 `renameSync` 原子替换（继承权限位，root 运行时继承属主），失败即清理临时文件并抛错。外置 UI 先在 `mkdtempSync()` 暂存目录完成解压、补丁与 V8 语法验证，再改写 `app.asar`；切换时先将旧目录改名移出、再重命名暂存目录就位，仅在成功后删除旧副本，失败时保留旧目录并提示重跑 `repair`。
+- **内容级备份配对校验**：备份文件仅保留 `~/.local/share/antigravity-asar-backup/app.asar.orig`。已挂钩状态下若备份缺失、损坏或与当前 `app.asar` 不配对，以退出码 `3` 中止并保留现场；未挂钩原版状态下直接复用或原子覆盖刷新。`restore` 同样经配对校验后写回（`--force` 可覆盖）。
+- **Pacman Hook 权限边界**：`uid === 0` 且 `HOME=/root` 未指定 `--user` 时拒绝执行；拒绝解析到 `uid === 0` 的目标账号；同步结束后归还外置 UI 与备份目录属主；`pacman-hook --write` 沿脚本 `realpath` 物理祖先链逐级校验 `uid === 0` 且 `(mode & 0o022) === 0`（部署至系统目录时须同时拷贝 `lib/*.mjs` 置于同级只读 `lib/` 子目录）。
+- **CLI 解析、`--dry-run` 与 `verify`**：三份入口脚本均使用 Node.js `>= 18.3` 内置 `node:util` `parseArgs`（通过空值合并补齐默认值）。各命令 `--dry-run` 仅执行只读预检且不写入磁盘；`verify` 核验钩子状态、备份配对、外置 `uipatch.json` 必填字段与 `CL` / SHA256 对齐（哈希一致时跳过重复的全量 `vm.Script` 语法解析）、`index.html` 存在性以及可选 `.desktop` `Exec=env AGY_UI_BUNDLE=...` 指向状态，任一核心项异常以退出码 `1` 结束。

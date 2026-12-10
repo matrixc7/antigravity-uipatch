@@ -2,10 +2,10 @@
 
 > **数据来源与对应版本**：
 > 1. **前端门控静态全量提取**：由 [`tools/inspect_flags.mjs`](../tools/inspect_flags.mjs) 从 `antigravity 2.39.0-1`（`Built at CL: 1038497264`）内嵌 Web UI（`main.js`）只读提取，共识别出 **33 处直读 / 次级 Mendel 字面量调用点（按 `reader+key` 去重后为 29 组，覆盖 27 个唯一实验键）** 与 **121 个 `FeatureManagerV2` `customFlag` 门控开关**。历史版本的开关目录可在仓库对应 Tag（如 `v2.29`、`v2.31`、`v2.31-ctxui`、`v2.35`、`v2.37`、`v2.38`）中查阅。
-> 2. **Google OAuth 原生账号线上实测快照**：基线状态采集自隔离 Google 原生账号线上 `GetMendelFlags` 响应快照（共下发 **384** 项实验配置），覆盖当前脚本内置的全部 **`41` 项前端布尔基线**与 **`7` 项字符串/整数载荷基线**（其中部分旧标志如 `enable-aux-pane-redesign`、`enable-jetbox-terminal-v2`、`enable-split-view`、`remove-conversation-history` 已在 `2.35` 转正为默认常驻，`enable-context-usage-indicator` 已在 `2.38` 转正并移除，基线与解锁项仍保留它们以兼容 `2.31`–`2.37`）；后续版本新引入且未重新采集线上 OAuth 快照的开关在表中单独标为 `🆕 2.31+ 新增`、`🆕 2.35 新增`、`🆕 2.36+ 新增`、`🆕 2.38 新增` 或 `🆕 2.39 新增`。
-> 3. **`antigravity-uipatch` 默认基线与持久化策略**：
->    - **企业网关 / 离线模式（`GetMendelFlags` 返回空表 `{}`）**：主/次双通道共用 `__agyResolveExperiments()` 清空旧缓存并默认注入实测观测到的 Google 原生账号线上开启项（`41` 项前端布尔开关 + `7` 项参数配置）及 **`enable-developer-mode` + `enable-context-usage-indicator`**（在 `2.39.0-1` 的 `121` 项 `customFlag` 中合计 **`20` 项默认开启**，初始面板显示 `0 overrides`）；
->    - **Google OAuth 原生账号模式（`GetMendelFlags` 非空）**：原样保留云端实时下发的完整实验表，仅额外开启 **`enable-developer-mode` 与 `enable-context-usage-indicator`**（单次拉取异常时自动保留 last-known-good）；
+> 2. **Google OAuth 原生账号线上实测快照**：基线状态采集自隔离 Google 原生账号线上 `GetMendelFlags` 响应快照（共下发 **384** 项实验配置，原含 `41` 项前端布尔开关与 `7` 项字符串/整数载荷）。当前 `main` 已剔除在 `2.39.0-1` 中不再被引用的 `15` 项旧布尔键与 `enable-context-usage-indicator`，保留 **`26` 项布尔基线**与 **`7` 项字符串/整数载荷基线**（`2.38` 完整基线归档于 `v2.38` Tag）；后续版本新引入且未重新采集线上 OAuth 快照的开关在表中单独标为 `🆕 2.31+ 新增`、`🆕 2.35 新增`、`🆕 2.36+ 新增`、`🆕 2.38 新增` 或 `🆕 2.39 新增`。
+> 3. **`antigravity-uipatch` 默认基线与持久化策略**（详见 `lib/runtime-mendel.mjs`）：
+>    - **企业网关 / 离线模式（`GetMendelFlags` 返回空表 `{}`）**：主/次双通道清空旧缓存并默认注入按 `2.39` 裁剪后的 Google 原生账号开启基线（`26` 项布尔开关 + `7` 项参数配置）及 **`enable-developer-mode`**（在 `2.39.0-1` 的 `121` 项 `customFlag` 中合计 **`20` 项默认开启**，初始面板显示 `0 overrides`）；
+>    - **Google OAuth 原生账号模式（`GetMendelFlags` 非空）**：原样保留云端实时下发的完整实验表，仅额外开启 **`enable-developer-mode`**（单次拉取异常时自动保留 last-known-good）；
 >    - **跨随机端口与重装软件包持久化**：所有在 `Settings -> Developer` 中的手动增减均经 `clientStorageFeature`（底层 `window.nativeStorage`）落盘至 `~/.config/Antigravity/app_storage.json`，并通过本工具绑定同步至全部直读与次级通道。
 
 ---
@@ -24,7 +24,7 @@
 
 > [!TIP]
 > **上下文用量与推理遥测指示器（`2.38` 起不再需要 `enable-context-usage-indicator`）**
-> 自 `antigravity 2.38.0-1` 起，上游已内置基础版原生指示器组件（`Lyd`）并移除 `enable-context-usage-indicator` 门控（非企业账号默认开启，企业账号仍受 `userCohort: ["enterprise"]` 隐藏）。本工具在默认 `custom` 模式下覆写内联原生渲染点，持续提供 `__AgyContextIndicator` 的 `TokenType` 细分占比及 `Last Turn` / `Σ Session · N turns` 两组 `4×2` 遥测指标（若需改回原生圆环与配额浮层，可使用 `--indicator-mode stock`；`2.31`–`2.37` 请使用 `v2.38` 及更早历史 Tag）。其余两项（`enable-code-search-palette` 与 `enable-enhanced-file-viewer`）仍为空壳，开启不生效。
+> 自 `antigravity 2.38.0-1` 起，上游已内置基础版原生指示器组件（`Lyd`）并移除 `enable-context-usage-indicator` 门控（非企业账号默认开启，企业账号仍受 `userCohort: ["enterprise"]` 隐藏）。本工具在默认 `custom` 模式下覆写内联原生渲染点，持续提供 `__AgyContextIndicator` 的 `TokenType` 细分占比及 `Last Turn` / `Σ Session · N turns` 两组 `4×2` 遥测指标（若需改回原生圆环与配额浮层，可使用 `--indicator-mode stock`；`2.31`–`2.38` 请使用 `v2.38` 及更早历史 Tag）。其余两项（`enable-code-search-palette` 与 `enable-enhanced-file-viewer`）仍为空壳，开启不生效。
 
 #### 值得手动添加尝鲜的加分项（默认关闭）
 - **`enable-bottom-terminal-panel`**：允许在多标签右侧栏架构下将内置终端停靠在底部面板

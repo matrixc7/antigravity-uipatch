@@ -58,12 +58,16 @@ sudo node ~/antigravity-uipatch/antigravity_uipatch.mjs restore --user "$USER"
 <details>
 <summary><b>可选：配置 Arch Linux / Pacman 升级自动同步 Hook</b></summary>
 
-将单文件脚本安装至 `root:root` 只读目录并生成 `PostTransaction` Hook，此后 `pacman -Syu` 升级 `antigravity` 时将自动完成同步：
+将脚本入口与 `lib/` 模块安装至 `root:root` 只读目录并生成 `PostTransaction` Hook，此后 `pacman -Syu` 升级 `antigravity` 时将自动完成同步：
 
 ```bash
 sudo install -D -o root -g root -m 0755 \
   ~/antigravity-uipatch/antigravity_uipatch.mjs \
   /usr/local/share/antigravity-uipatch/antigravity_uipatch.mjs
+sudo install -d -o root -g root -m 0755 /usr/local/share/antigravity-uipatch/lib
+sudo install -o root -g root -m 0644 \
+  ~/antigravity-uipatch/lib/*.mjs \
+  /usr/local/share/antigravity-uipatch/lib/
 
 sudo node /usr/local/share/antigravity-uipatch/antigravity_uipatch.mjs pacman-hook \
   --user "$USER" \
@@ -92,7 +96,7 @@ sudo node /usr/local/share/antigravity-uipatch/antigravity_uipatch.mjs pacman-ho
 
 - **适用范围**：Linux x86-64 版 Antigravity 桌面端，仅需 Node.js `>= 18.3` 标准库。
 - **版本支持与 Tag**：
-  - `main`：持续维护分支，支持 `antigravity >= 2.38`（已验证至 `2.39.0-1` / `CL 1038497264`）。
+  - `main`：持续维护分支，支持 `antigravity >= 2.39`（已验证 `2.39.0-1` / `CL 1038497264`）。
   - `v2.38`：历史归档里程碑，覆盖 `2.31`–`2.38`（`CL 1035709027`）。
   - `v2.37`：历史归档里程碑，覆盖 `2.31`–`2.37`（`CL 1033035865`）。
   - `v2.35`：历史里程碑，适配 `2.35` 折行锚点。

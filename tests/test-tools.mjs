@@ -21,14 +21,14 @@ test('parseFrontendFlags extracts customFlag literals, decorator params, include
         },
         terminalFeature: {
           feature: null,
-          applyAll: [{ runtimeGating: { customFlag: "enable-jetbox-terminal-v2" }, feature: {} }]
+          applyAll: [{ runtimeGating: { customFlag: "enable-hub-builtin-browser" }, feature: {} }]
         }
       },
       skins: {
         dev: { skin: U7c({ critiqueDecoratorFlag: "enable-critique-decorator" }) }
       }
     };
-    const a = hk().runtimeEnvironment.customFlags?.includes("enable-battle-mode-custom-agents");
+    const a = hk().runtimeEnvironment.customFlags?.includes("enable-browser-subagent-v2");
     const raw = gj().experiments["max-media-attachments"];
   `;
 
@@ -37,9 +37,9 @@ test('parseFrontendFlags extracts customFlag literals, decorator params, include
 
   assert.equal(customFlags.length, 4);
   assert.deepEqual(byFlag.get('enable-file-explorer-tab').features, ['fileExplorerTab']);
-  assert.deepEqual(byFlag.get('enable-jetbox-terminal-v2').features, ['terminalFeature']);
+  assert.deepEqual(byFlag.get('enable-hub-builtin-browser').features, ['terminalFeature']);
   assert.deepEqual(byFlag.get('enable-critique-decorator').features, ['decorators']);
-  assert.ok(byFlag.has('enable-battle-mode-custom-agents'));
+  assert.ok(byFlag.has('enable-browser-subagent-v2'));
   assert.deepEqual(mendel.map((m) => m.flag), ['max-media-attachments']);
 });
 

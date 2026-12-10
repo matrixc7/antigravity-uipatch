@@ -35,12 +35,8 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
-import {
-  DEFAULT_INSTALL_DIR,
-  FLAGS,
-  sha256,
-  verifyJsSyntax,
-} from './antigravity_uipatch.mjs';
+import { DEFAULT_INSTALL_DIR, FLAGS, sha256 } from './lib/flags.mjs';
+import { verifyJsSyntax } from './lib/patches.mjs';
 
 class UsageError extends Error {}
 
@@ -251,7 +247,7 @@ export async function runLiveVerification(opts) {
     const expectEnhancedIndicator = indicatorPatchMode !== 'stock-native';
     const checks = [
       ['Mendel baseline & developer mode hook (static)', jsText.includes(`var __AGY_UNLOCKED=${JSON.stringify(FLAGS)}`)],
-      ['Mendel local override & storage bridge (static)', jsText.includes('__agyOvr(') && jsText.includes('__agyBindStorage')],
+      ['Mendel local override & storage bridge (static)', jsText.includes('__agy.ovr(') && jsText.includes('__agy.bindStorage')],
       [
         'scrollable ARIA flag picker replaces datalist (static)',
         !jsText.includes('custom-flag-suggestions') && jsText.includes('agy-flag-picker-listbox'),

@@ -25,12 +25,8 @@ import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
-import {
-  DEFAULT_INSTALL_DIR,
-  findWebBundleZip,
-  flexRe,
-  readZipEntry,
-} from '../antigravity_uipatch.mjs';
+import { findWebBundleZip, readZipEntry } from '../lib/archive.mjs';
+import { DEFAULT_INSTALL_DIR, SCOPED_SEC_PAIR_RE, SYNC_BOOL_RE, flexRe } from '../lib/flags.mjs';
 
 const DEFAULT_BINARY = `${DEFAULT_INSTALL_DIR}/resources/bin/language_server`;
 
@@ -89,10 +85,7 @@ export function parseFrontendFlags(js) {
   // 2. Direct MendelExperimentProvider & secondary readers (Antigravity >= 2.38).
   const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const identPrefix = (s) => `(?<![A-Za-z0-9_$])${escapeRe(s)}`;
-  const syncSym =
-    flexRe(
-      String.raw`function\s+([A-Za-z0-9_$]+) \( a , b \) \{ return \( a = a \. experiments \[ b \] \) \? ! a \. disabled : !1 \}`
-    ).exec(js)?.[1] ?? null;
+  const syncSym = SYNC_BOOL_RE.exec(js)?.[1] ?? null;
   const reactSym =
     flexRe(
       String.raw`(?<![A-Za-z0-9_$])([A-Za-z0-9_$]+) \( ([A-Za-z0-9_$]+) \) \{ var\s+[A-Za-z0-9_$]+ = this \. experimentEnabledProviders \. get \( \2 \) ;`
@@ -106,11 +99,9 @@ export function parseFrontendFlags(js) {
         String.raw`(?:(?<![A-Za-z0-9_$])(?:var|const|let)\s+|,) ([A-Za-z0-9_$]+) = ([A-Za-z0-9_$]+) => \{ (?:var|const|let)\s+[A-Za-z0-9_$]+ = [A-Za-z0-9_$]+ \( \) , ([A-Za-z0-9_$]+) ; if \( [A-Za-z0-9_$]+ \) var\s+([A-Za-z0-9_$]+) = void\s+0 ; else [A-Za-z0-9_$]+ : \{ try \{ \4 = [A-Za-z0-9_$]+ \( \) ; break\s+[A-Za-z0-9_$]+ \} catch \{ \} \4 = void\s+0 \} (?:var|const|let)\s+[A-Za-z0-9_$]+ = \( \3 = \4 \) == null \? void\s+0 : \3 \. ${escapeRe(reactSym)} \( \2 \)`
       ).exec(js)?.[1] ?? null)
     : null;
-  const scopedSecMatch = flexRe(
-    String.raw`(?:(?<![A-Za-z0-9_$])(?:var|let|const)\s+|,) ([A-Za-z0-9_$]+) = ([A-Za-z0-9_$]+) => \{ (?:var|let|const)\s+([A-Za-z0-9_$]+) = ([A-Za-z0-9_$]+) \( \) , ([A-Za-z0-9_$]+) = ([A-Za-z0-9_$]+) \( \2 \) ; return \( \2 = \3 \? \3 \[ \2 \] : \5 \) \? ! \2 \. disabled : !1 \} [;,] (?:(?:function\s+[A-Za-z0-9_$]+ \( [^)]* \) \{ [^}]* parseInt [^}]* \} )?(?:var|let|const)\s+)?([A-Za-z0-9_$]+) = \( [A-Za-z0-9_$]+ , [A-Za-z0-9_$]+ \) => \{ (?:var|let|const)\s+[A-Za-z0-9_$]+ = \4 \( \) , [A-Za-z0-9_$]+ = \6 \(`
-  ).exec(js);
-  const secBoolSym = scopedSecMatch?.[1] ?? null;
-  const secIntSym = scopedSecMatch?.[7] ?? null;
+  const scopedSecMatch = SCOPED_SEC_PAIR_RE.exec(js);
+  const secBoolSym = scopedSecMatch?.[2] ?? null;
+  const secIntSym = scopedSecMatch?.[9] ?? null;
 
   const mendel = [];
   const seenMendel = new Set();

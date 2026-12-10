@@ -71,8 +71,8 @@ Antigravity 桌面端并非单一进程，而是由职责分离的**三层结构
 
 `main.js` 中包含大量仅适用于 Google 内部环境（CitC / Cider / ABFS）或裁剪界面的开关（如 `project-4k` 会隐藏开发者工具），绝不能盲目全开。本工具采取最稳健的分层设计：
 
-1. **企业网关模式（`GetMendelFlags` 为空 `{}`）**：主通道与次级通道经共享解析器 `__agyResolveExperiments()` 识别出服务端空表，清空旧缓存并自动回退注入实测观测到的 **Google 原生账号线上开启基线**（41 项前端布尔开关 + 7 项参数配置，涵盖 `New Terminal`、V2 多标签右侧栏、`Extensions`、Git Diff 审查、PDF / Notebook 预览、分屏、全文搜索、快捷键自定义等）以及 **`enable-developer-mode` 与 `enable-context-usage-indicator`**；
-2. **Google 原生账号模式（`GetMendelFlags` 非空）**：原样保留云端实时下发的完整实验表（实测快照共 384 项），仅额外确保 `enable-developer-mode` 与 `enable-context-usage-indicator` 开启；若运行期间偶遇单次网络抖动导致拉取抛错，两条通道均自动保留上一次成功的实时表（last-known-good）；
+1. **企业网关模式（`GetMendelFlags` 为空 `{}`）**：主通道与次级通道识别出服务端空表后，清空旧缓存并回退注入按 `2.39` 实测裁剪后的 **Google 原生账号线上开启基线**（`26` 项仍在引用的前端布尔开关 + `7` 项参数配置）以及 **`enable-developer-mode`**；
+2. **Google 原生账号模式（`GetMendelFlags` 非空）**：原样保留云端实时下发的完整实验表（历史快照共 384 项），仅额外确保 `enable-developer-mode` 开启；若运行期间偶遇单次网络抖动导致拉取抛错，两条通道均保留上一次成功的实时表（last-known-good）；
 3. **双向覆盖与实时响应**：在 `Settings -> Developer -> Custom Flags` 面板中，所有原生基线开启项初始均为默认开启态（`0 overrides`）。你可以随时手动**关掉**某项默认开关（标记 `forced off`，直读布尔通道同样实时生效），或通过底部向上展开的可滚动下拉框**添加**额外实验项（标记 `forced on`），点击 `Reset overrides` 即可随时一键回到纯净的 Google 原生基线。
 
 ---
