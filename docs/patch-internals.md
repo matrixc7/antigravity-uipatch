@@ -1,6 +1,6 @@
 # 补丁架构与脚本实现详解（`antigravity_uipatch.mjs`）
 
-> 本文档面向开发者、系统管理员与逆向工程研究人员，详细解析 `antigravity_uipatch.mjs` 的无依赖内部实现：包括尾部追加式 Electron ASAR 读写算法、`language_server` 双内嵌 ZIP 归档识别与纯 `node:zlib` CRC32 解压器、`main.js` 五处前端汇聚点补丁（含双通道共享实验解析器、`window.nativeStorage` 跨随机端口磁盘持久化桥接、严格结构扫描器与上下文及推理遥测指示器）、只读桌面启动器解析器 `analyseDesktopExec()`、原子目录切换与备份配对状态机，以及 Pacman Hook 的 Root 权限边界设计。
+> 本文档面向开发者、系统管理员与逆向工程研究人员，详细解析 `antigravity_uipatch.mjs` 的无依赖内部实现：包括尾部追加式 Electron ASAR 读写算法、`language_server` 双内嵌 ZIP 归档识别与纯 `node:zlib` CRC32 解压器、`main.js` 五处前端汇聚点补丁（含双通道共享实验解析器、`window.nativeStorage` 跨随机端口磁盘持久化桥接与上下文及推理遥测指示器）、极简只读桌面启动器解析函数 `readDesktopBundleEnv()`、暂存目录失败即关闭切换与备份配对校验，以及 Pacman Hook 的 Root 祖先链检查。
 
 ---
 
@@ -70,12 +70,9 @@ Electron 的 `app.asar` 采用 Chromium Pickle 封装的定长前导头 + JSON �
 
 即 **2 行注释 + 3 行代码 = 5 行新增**（`if` 条件、`args.push` 与闭合花括号）。
 
-### 2.4 桌面启动器 `Exec=` 的只读双层解码与语义解析（`analyseDesktopExec`）
+### 2.4 桌面启动器 `Exec=` 的极简只读解析（`readDesktopBundleEnv`）
 
-脚本绝不自动创建或改写 `~/.local/share/applications/antigravity.desktop`，也不会用其中的历史路径覆盖 `makePaths()` 的默认输出目录（`~/.local/share/antigravity-externalui`）；仅在 `cmdVerify()` 中以只读方式解析用户可能配置的 `.desktop` `Exec=` 行以核验其目标目录状态。由于 `.desktop` 的 `Exec=` 行并非 shell 脚本且同时受两层语法约束，`analyseDesktopExec()` 按相反顺序逐层还原：
-1. **外层（GLib `GKeyFile` 字符串层反转义）**：由 `keyFileUnescapeValue()` 先将双写反斜杠（`\\`）、换行/制表符及行首 `\s` 还原；
-2. **内层（Desktop Entry `Exec` argv 层分词与去引号）**：由 `tokenizeDesktopExec()`（支持 `OTHER="hello world"` 这类参数内引号区间）与 `unquoteDesktopExecToken()` 还原 `"`、`` ` ``、`$`、`\` 转义，并将字面 `%%` 还原为 `%`；
-3. **`env` 选项与程序参数边界建模**：识别 `env` 与 `*/env` 前缀下的无参选项（`-i`/`--ignore-environment`、`-0`/`--null`、`-v`/`--debug`）、带参选项（`-u`/`--unset`、`-C`/`--chdir`）及选项终止符 `--`；仅提取程序名之前的 `AGY_UI_BUNDLE=<ui-dir>` 赋值（同名多次赋值按 `env(1)` 后胜出语义取值），程序名之后的同形参数按普通参数忽略；遇到 `env -S` 或未知选项时标注 `unsupported`，由 `verify` 作信息提示而不误猜。
+脚本绝不自动创建或改写 `~/.local/share/applications/antigravity.desktop`，也不会用其中的历史路径覆盖 `makePaths()` 的默认输出目录（`~/.local/share/antigravity-externalui`）；仅在 `cmdVerify()` 中调用 `readDesktopBundleEnv()` 匹配 `^Exec=` 行，识别以 `env` 或 `*/env` 开头的标准 `AGY_UI_BUNDLE=<dir>` 赋值（支持基本双引号、转义与 `%%` → `%`，同名多次赋值后胜出，遇到程序名即停止读取）。`env -S`、复杂 `env` 选项或自定义 shell 包装器直接返回 `null`，由 `verify` 提示手动配置方式而不报错阻断。
 
 ---
 
@@ -88,18 +85,14 @@ Electron 的 `app.asar` 采用 Chromium Pickle 封装的定长前导头 + JSON �
 | **ZIP #1** | `85,407,207` (`0x51735e7`) | `598` | `408,467 B` | `Africa/Abidjan`, `Asia/Shanghai` | Go 运行时内嵌时区库（`tzdata`） |
 | **ZIP #2** | `175,360,377` (`0xa73c979`) | `548` | `5,863,968 B` | `index.html`, `main.js`, `compiled_tailwind.css` | **桌面端 Web UI（`agy_hub_web_bundle`）** |
 
-`findWebBundleZip(binBuf)` 从二进制末尾向前枚举全部 EOCD 候选（`PK\x05\x06`，`0x06054b50`；容器二进制启用 `allowTrailing: true`，不套用独立归档“EOCD 必须落在文件末 64 KiB 内”的假设），对每个候选由 `cdSize` 与 `cdOffset` 反推归档起点 $\text{start} = \text{eocd} - \text{cdSize} - \text{cdOffset}$，验证起点处的本地文件头签名（`PK\x03\x04`，`0x04034b50`），随后**完整校验**中央目录结构并精确选取同时包含 `index.html` 与 `main.js` 的归档。单个候选校验失败会继续向前扫描，因此注释中伪造的诱饵 EOCD 无法遮蔽真实归档；该算法不依赖硬编码偏移量，跨版本编译后依然稳健。
+`findWebBundleZip(binBuf)` 从二进制末尾向前扫描 EOCD 签名（`PK\x05\x06`，`0x06054b50`），由 `cdSize` 与 `cdOffset` 反推归档起点 $\text{start} = \text{eocd} - \text{cdSize} - \text{cdOffset}$，校验起点处的本地文件头签名（`PK\x03\x04`，`0x04034b50`），随后由 `parseCentralDirectory()` 解析中央目录并选取同时包含 `index.html` 与 `main.js` 的归档（跳过 Go 的 `tzdata`）。
 
-中央目录校验（`listZipEntries()`）强制要求：EOCD 的盘号字段全为 `0`（拒绝分卷/多盘）；显式拒绝 ZIP64 与加密标记；`cdOffset + cdSize` 必须**恰好**结束于 EOCD 记录；条目数必须被精确消费完；条目名不得含空段或 `.` 段；按**规范化路径**去重，并检测 `a` 与 `a/` 这类文件/目录冲突（否则解压时会静默互相覆盖）。
+由于提取目标为本机已安装的 `language_server`，解析器仅保留必要边界检查而不按公网恶意压缩包做额外加固：
+1. **路径穿越拦截**：`assertSafeZipName()` 拒绝空名、`\0`、前导 `/`、反斜杠或包含 `..` 段的条目名；
+2. **越界与压缩方式检查**：校验中央目录边界与本地载荷区不越界，支持 `STORE (0)` 与 `DEFLATE (8)`（解压异常统一转为退出码 `3` 的 `PatchError`）；
+3. **长度与 CRC32 校验**：核对解压字节数等于 `uncompSize`，并优先调用 Node 原生 `zlib.crc32`（低版本自动回退内置 `0xEDB88320` 查表实现），不匹配立即中止。
 
-解压每个条目时，`readZipEntry()` 同时强制执行以下安全检查：
-1. **路径穿越拦截**：拒绝含 `\0`、前导 `/`、`\` 或 `..` 路径段的条目名；
-2. **本地头一致性核对**：本地文件头声明的名称、压缩方法与尺寸必须与中央目录一致（带 data-descriptor 标志 `0x0008` 的流式写出除外），防止改写本地头将解压导向别处；
-3. **解压上限**：单条目声明解压尺寸上限为 `128 MiB`，`zlib.inflateRawSync` 额外传入 `maxOutputLength`，避免畸形压缩包造成内存耗尽；
-4. **解压长度核对**：支持 `STORE (0)` 与 `DEFLATE (8)`，核对解压字节数严格等于中央目录声明的 `uncompSize`；
-5. **IEEE 802.3 CRC32 校验**：优先调用 Node 原生 `zlib.crc32`（低版本自动回退内置 `0xEDB88320` 查表实现），任何单比特损坏立即抛出 `PatchError` 中止。
-
-写入磁盘时（`extractZipToDir()`）另有三重边界保护：目标目录必须**不存在或为空**（对非空目录直接拒绝，绝不递归清空）；整包解压总量受 `512 MiB` 字节预算约束；路径策略区分“授权根”与“根以下”——先用 `resolveWriteRoot()` 把目标根**一次**规范化到 `realpath`（若祖先链中出现指向普通文件的非目录组件，将 `ENOTDIR` 统一转换为清晰的 `PatchError`；用户自己的 `$HOME`、`/tmp` 或 `--ui-dir` 本身是目录符号链接时仍可正常工作），此后 `assertNoSymlinkBelowRoot()` 拒绝根**以下**任何符号链接。`atomicWriteFile()` 复用完全相同的根策略。
+写入磁盘时，`extractZipToDir()` 复用 `assertEmptyOrAbsentDir()` 拒绝已存在的非空目录或非目录路径，目录路径直接遵循操作系统原生语义（符号链接形式的 `$HOME`、`/tmp` 或 `--ui-dir` 可直接使用）。
 
 ---
 
@@ -114,7 +107,7 @@ Electron 的 `app.asar` 采用 Chromium Pickle 封装的定长前导头 + JSON �
 1. **启动期异步预热 `__agyHydrateDevStorage()`**：
    - 在 `Ola(a)` 返回实验表之前首先 `await __agyHydrateDevStorage()`（避免主 Mendel 表先于 `clientStorageFeature` 初始化返回时丢失本地覆盖）；
    - 通过 Electron 预加载桥接 `window.nativeStorage.getItems()` 读取 `~/.config/Antigravity/app_storage.json` 中的 `jetski.developer.customFlagOverrides`，解析同步至内存覆盖字典 `__agyOvrMap`；
-   - **可重试与有界超时语义**：IPC 抛错或读取超时（`__AGY_HYDRATE_TIMEOUT = 2000ms`）会在 `catch` 中将状态复位为 `idle`，使下一次调用真正重试；当 `window` 存在但 `window.nativeStorage.getItems` 尚未出现时，在 `__AGY_BRIDGE_GRACE`（`8000ms`）宽限期内保持 `idle` 允许晚挂载桥接重试，超过宽限期则回退读取同源 `window.localStorage` 并置为 `done`。若此时 `hhd()` 已完成 `storageService` 绑定（`__agyStorageBound === true`），预热快照自动让位，绝不覆盖实时状态。
+   - **可重试与有界超时语义**：读取 `window.nativeStorage.getItems()` 带有 `2000ms` 超时保护；若调用抛错或超时，状态复位为 `idle` 以便后续拉取重试；若 `hhd()` 已完成 `storageService` 绑定（`__agyStorageBound === true`），预热快照自动让位。不再维护 `8000ms` 桥接晚挂载宽限期或旧版 `window.localStorage` 回退迁移。
 2. **基线归一化 `__agyNormalizeMendel(list)`**：
    - 通过捕获到的 Protobuf 消息构造器构造合法 `ExperimentWithVariantSchema` 实例，满足前端每 5 分钟轮询的结构相等性校验；
    - **当输入列表为空 `[]`**：自动回退构造 Google 原生账号线上实测开启的全部 **41 项前端布尔开关**（`NATIVE_MENDEL_BOOL_FLAGS`）+ **7 项字符串载荷配置**（`NATIVE_MENDEL_STRING_FLAGS`，如 `max-media-attachments = "15"`、`max-best-of-n = "10"` 等）+ **`FLAGS`（`enable-developer-mode` 与 `enable-context-usage-indicator`）**；
@@ -141,11 +134,11 @@ Electron 的 `app.asar` 采用 Chromium Pickle 封装的定长前导头 + JSON �
 | 结构锚点标识 | 原版代码特征（`2.31` 符号） | 补丁改写逻辑与作用 |
 |---|---|---|
 | `syncBool`（主锚点） | `function Hi(a,b){return(a=a.experiments[b])?!a.disabled:!1}` | 外包 `__agyOvr(b, ...)`，使同步布尔读取优先采纳本地覆盖值 |
-| `reactiveBool` | `2.31`–`2.37` 去虚化函数 `jh(a.stateProvider,...)`，或 `2.38+` 类方法 `getExperimentEnabledProvider(a)` 内 `ci(this.stateProvider,c=>(c=c[a])?!c.disabled:!1)` | 通过带反向引用的统一结构正则捕获接收者与变量名并外包 `__agyOvr(...)`，使全部响应式布尔流实时响应覆盖（不篡改 `stateProvider` 基线字典） |
+| `reactiveBool` | `2.38+` 类方法 `getExperimentEnabledProvider(a)` 内 `ci(this.stateProvider,c=>(c=c[a])?!c.disabled:!1)` | 通过结构正则动态捕获变量名并外包 `__agyOvr(...)`，使全部响应式布尔流实时响应覆盖（不篡改 `stateProvider` 基线字典） |
 | `flagOverrideSync` | `Tla` 构造器内 `this.flagOverrideSync=new Mla(...)` | 记录 `globalThis.__agyLsClient = __agySelf.lsClient`（供遥测指示器增量拉取统计），注册刷新回调至 `this.__agyDisposeNotifier`，包装 `this.flagOverrideSync.set(m)` 使其在入队 RPC 前同步调用 `__agySetOvrMap(m)` 触发即时通知，并在 best-effort RPC 前后刷新 `stateProvider`（内层 `try/catch` 吞掉预期的 `permission_denied`） |
 | `providerDispose` | `Tla.prototype.dispose()` | 在释放 `stateProvider` 前自动调用 `this.__agyDisposeNotifier()`，避免多实例重建时残留回调 |
-| `secondaryBool` | `2.31`–`2.37` `var IT=a=>(a=NMb(a))?!a.disabled:!1,`，或 `2.38+` 含作用域查询 `var mN=a=>{...};` / `2.39+` 逗号合并声明 `,lM=a=>{var b=qvb(),c=aQb(a);return(a=b?b[a]:c)?!a.disabled:!1};`（与整型 Hook 间可隔辅助解析函数） | 双形态合并断言唯一命中 `1` 次，捕获并原样保留 `var`/`let`/`const` 或 `,` 声明前缀，在全部 React Hooks 执行完毕后外包 `__agyOvr(...)`（遵守 Hooks 调用顺序规则），使次级通道布尔读取同样响应本地覆盖 |
-| `storageInit` | `async function hhd(a){...}` | 通过函数头跳板外包 `__agyBindStorage(await __agyRawStorageInit(a))`：在 `storageService` 初始化完成后立即同步当前 `customFlagOverrides`、执行一次性同源旧 `localStorage` 迁移、首次未设置时默认写入 `contextUsageIndicatorEnabled = "true"`（用户手动关闭后永久保留），并订阅 `storageService.onDidChange`（涵盖本地拨动、`Reset overrides` 及跨窗口 `nativeStorage.onChanged` 广播） |
+| `secondaryBool` | `2.38+` 含作用域查询 `var mN=a=>{...};` 或 `2.39+` 逗号合并声明 `,lM=a=>{var b=qvb(),c=aQb(a);return(a=b?b[a]:c)?!a.disabled:!1};`（与整型 Hook 间可隔辅助解析函数） | 断言唯一命中 `1` 次，捕获并原样保留 `var`/`let`/`const` 或 `,` 声明前缀，在全部 React Hooks 执行完毕后外包 `__agyOvr(...)`（遵守 Hooks 调用顺序规则），使次级通道布尔读取同样响应本地覆盖 |
+| `storageInit` | `async function hhd(a){...}` | 通过函数头跳板外包 `__agyBindStorage(await __agyRawStorageInit(a))`：在 `storageService` 初始化完成后立即同步当前 `customFlagOverrides`、首次未设置时默认写入 `contextUsageIndicatorEnabled = "true"`（用户手动关闭后永久保留），并订阅 `storageService.onDidChange` |
 
 ### 4.4 补丁 4：`flag-picker-scrollable`（`Developer` 面板向上可滚动开关选择器）
 
@@ -153,29 +146,21 @@ Electron 的 `app.asar` 采用 Chromium Pickle 封装的定长前导头 + JSON �
 1. 强制渲染为纯白背景黑字，完全脱离宿主深色主题；
 2. **不支持滚轮滚动**，候选开关超出屏幕高度后被直接截断，用户无法浏览完整列表。
 
-`PATCH_FLAG_PICKER` 通过带引号转义跳过的**两阶段括号扫描器**精确定位函数体起止位置（第 1 阶段 `findMatchingParen` 配对圆括号 `(...)` 安全跳过解构形参 `{suggestedFlags:a,onAdd:b}`，第 2 阶段 `findMatchingBrace` 配对花括号 `{...}` 定位函数体边界），再从原函数体中唯一提取宿主当前编译产物的 React 命名空间符号（如 `B`）与按钮组件符号（如 `Uy`），将其整体替换为基于宿主已编译 Tailwind 工具类的受控 Combobox 组件：
+`PATCH_FLAG_PICKER` 的锚点正则直接匹配至函数体起始 `{`，随后通过跳过引号与转义的 `findMatchingBrace()` 定位闭合 `}`（并检查截取区不含额外的 `function <name>(` 声明，最终由 V8 `vm.Script` 语法解析兜底），再从原函数体中唯一提取 React 命名空间符号与按钮组件符号，将其整体替换为基于宿主已编译 Tailwind 工具类的受控 Combobox 组件：
 
 - **向上锚定不裁切**：输入框位于设置页底部，下拉框采用 `absolute left-0 right-0 bottom-full mb-1 z-50`，底边紧贴输入框上沿向上展开；
 - **固定上限平滑滚动**：采用 `max-h-64 overflow-y-auto`（最大高度 `16rem / 256px`），支持鼠标滚轮浏览全部候选开关；键盘高亮项通过 `scrollIntoView({ block: 'nearest' })` **自动滚动入视区**；
 - **原生主题与键盘交互**：复用宿主 CSS 变量类 `bg-card border border-border text-foreground bg-secondary`，支持大小写不敏感子串实时过滤、`ArrowUp` / `ArrowDown` 高亮移动、`Enter` 选中提交（下拉收起时按输入框文本提交，不会误取布尔状态）、`Escape` / `Tab` / 焦点移出组件自动收起；
 - **ARIA 无障碍语义**：输入框带 `role="combobox"`、`aria-expanded`、`aria-controls` 与 `aria-activedescendant`，下拉容器 `role="listbox"`，每项 `role="option"` 且带稳定 `id`。
 
-**扫描器的保守拒绝策略与已知边界**：零依赖脚本不内置完整 JS 词法器，改用 `assertSupportedConstruct()` + 越界检查保护：
-1. 扫描区间内出现注释（`//`、`/*`）一律抛出 `PatchError` 拒绝；
-2. 遇到 `/` 时回看前一个非空白字符，凡不能保守归入除法上下文的 `/` 一律按潜在正则字面量拒绝；
-3. 截取函数体后检查内部是否包含额外的 `function <name>(` 声明，若命中则判定边界异常并中止。
-该设计面向当前已验证的编译组件结构（非通用 JS 词法解析器），若未来上游组件结构发生较大变化，升级时以显式退出码 `3` 提示适配新锚点。
-
 ### 4.5 补丁 5：`context-usage-indicator`（洁净室上下文容量与双层推理遥测指示器）
 
-在 `antigravity 2.30`–`2.37` 外部发行包中，Google 在入口自执行调用的 `buildBindings` 字面量（`})({autonomousMode:...`）内将 `contextUsageIndicator` 置为了 `void 0`，使原版组件被 Closure Compiler Tree-Shake 剔除；自 `2.38.0-1` 起，上游直接在主包内联了基础版原生组件（如 `Lyd({conversationId})`），`buildBindings.contextUsageIndicator: void 0` 转为不再被读取的空字段（全文件 `.contextUsageIndicator` 命中为 `0`），同时移除了 `enable-context-usage-indicator` 门控开关。
+自 `antigravity 2.38.0-1` 起，上游直接在主包内联了基础版原生组件（如 `Lyd({conversationId})`）。`PATCH_CONTEXT_INDICATOR` 采用 **100% 洁净室原创代码**（支持 `>= 2.38`；`2.31`–`2.37` 的 `buildBindings` 插槽适配保留在 `v2.38` 及更早历史 Tag 中），由以下部分组成：
 
-`PATCH_CONTEXT_INDICATOR` 采用 **100% 洁净室原创代码**（不拷贝 `2.29` 任何闭源字节），由以下部分组成：
-
-1. **双形态定位与三模式升级策略（`--indicator-mode`）**：
-   - **`2.38+` 内联原生形态**：当全文件不存在 `.contextUsageIndicator` 读取且唯一命中 `contextUsageIndicator:<enabled>&&<cid>?<R>.createElement(<Native>,{conversationId:<cid>}):void 0` 时，将其判定为已含上游原生实现（`isStripped = false`）。在默认 **`custom` 模式** 下，于顶层 `function <Native>({conversationId:...}){` 声明前插入模块级单例 `var __agyCtxBinding = (function(){...})();`（保证跨渲染组件引用稳定，避免反复卸载重挂载），并将调用点替换为 `__agyCtxBinding.Indicator`（状态记为 `enhanced-override`；注意会替换原生浮层中的配额区块）；若内部会话 Hook 失配则安全退让保留原生组件（`native-fallback`）；在 **`polyfill` / `stock` 模式** 下分别返回 `native-bypassed` / `stock-native` 并原样保留上游原生组件。
-   - **`2.31`–`2.37` `buildBindings` 插槽形态**：通过 `js.indexOf('{', slotMatch.index)` 动态定位 `buildBindings` 对象起始花括号（避免 `})\n({autonomousMode:` 折行造成定长偏移错位），再由 `findTopLevelObjectProperty()` 精确定位顶层唯一 `contextUsageIndicator:` 属性的值区间（扫描至该属性值结束即立刻返回，避开后方字母序属性 `getAppVariant` 函数体内的正则字面量；同时避开内嵌 ElkJS/GWT 闭包内的局部同名短符号）。
-   - 三种模式语义在两代结构下保持一致：**`custom`**（默认，挂载或覆写为增强组件 `__AgyContextIndicator`，上游有原生且内部 Hook 变更时安全退让）、**`polyfill`**（仅在上游为 `void 0` 时注入，有原生实现时直接旁路）与 **`stock`**（保持原厂不变）。
+1. **内联覆写与双模式策略（`--indicator-mode`）**：
+   - 唯一匹配渲染点 `contextUsageIndicator:<enabled>&&<cid>?<R>.createElement(<Native>,{conversationId:<cid>}):void 0`。
+   - **`custom`**（默认）：在顶层 `function <Native>({conversationId:...}){` 声明前插入模块级单例 `var __agyCtxBinding = (function(){...})();`（保证跨渲染组件引用稳定），并将渲染点替换为 `__agyCtxBinding.Indicator`（状态记为 `enhanced-override`；会替换原生浮层中的配额区块）。若任一内部锚点不匹配，直接以退出码 `3` fail-closed 中止（不再提供静默回退）。
+   - **`stock`**：直接返回 `stock-native`，原样保留上游原生组件。
 
 2. **动态符号解析、样式隔离与增量元数据通道**：
    - 会话状态订阅 Hook（`$B`）、Protobuf 枚举命名空间（`I.TokenType` / `I.CortexStepStatus`）、React 命名空间（`B`）、`ReactDOM.createPortal`（`nw`）及 `getCascadeTrajectoryGeneratorMetadata` 请求构造器（`Wb` / `dia`）全部通过 `(?<![A-Za-z0-9_$])` 边界锚点动态捕获（避免 `\b` 在 `$` 前缀标识符处失效或无左边界引发二次回溯）；
@@ -196,38 +181,33 @@ Electron 的 `app.asar` 采用 Chromium Pickle 封装的定长前导头 + JSON �
 
 ## 5. 原子替换、配对备份、CLI 契约与 Pacman Hook 权限模型
 
-### 5.1 原子文件写入与暂存目录切换状态机
+### 5.1 原子文件写入与暂存目录失败即关闭切换
 
-- **`atomicWriteFile()`**：拒绝覆盖符号链接或非常规文件；经 `resolveWriteRoot()` 一次规范化目标父目录并由 `assertNoSymlinkBelowRoot()` 校验无根下链接后，在同目录创建 `.tmp-<name>-<pid>-<rand>` 独占临时文件（`wx`），写入后执行 `fsync`、继承原文件权限位与属主，再通过 `fs.renameSync` 原子替换并对目录执行 `fsync`。
-- **`preparePatchedUi()` + `commitPatchedUi()` 四阶段提交状态机**：
-  1. `preparePatchedUi()` 先在 `fs.mkdtempSync()` 独占创建的 `.externalui-staging-*` 目录中完成全部 `548` 个条目的解压、CRC32 校验、5 处前端补丁替换与 V8 `vm.Script` 语法验证，并写入 `uipatch.json` 元数据（`schemaVersion: 2`，记录引擎 `CL`、`nativeBaselineCounts`、`mainJsBytes` 与 `mainJsSha256`）。`install` / `sync` 在改写 `app.asar` **之前**先完成此步骤（且在写回 `app.asar` 前复核磁盘 `ino` 与 `mtimeMs` 未并发变化），确保前端锚点失配绝不会留下“ASAR 已改、UI 未变”的半完成状态。
-  2. `commitPatchedUi()` 按 `prepared` → `old-moved` → `committed` / `rolled-back` / `rollback-failed` 推进：仅当**本进程自身成功**将 staging 提升为正式目录（`committed`）或将 `.externalui-old-*` 移回原位（`rolled-back`；若回滚前目标路径已被外部重新创建，仅允许移回空目录，非空目录拒绝覆盖）时，`finally` 才会清理 `.externalui-old-*`。一旦提升与回滚同时失败（`rollback-failed`），旧目录被完整保留并在抛出的 `PatchError` 中打印绝对恢复路径与 `mv` 命令。
+- **`atomicWriteFile()`**：在目标同目录写入 `.tmp-<name>-<pid>-<rand>` 临时文件（继承原文件权限位，root 运行时继承属主），随后调用 `fs.renameSync` 原子替换；失败时清理临时文件并抛错。面向单用户桌面边界，不做根下符号链接遍历或目录 `fsync`。
+- **`preparePatchedUi()` + `commitPatchedUi()`**：
+  1. `preparePatchedUi()` 先在 `fs.mkdtempSync()` 独占创建的 `.externalui-staging-*` 目录中完成解压、CRC32 校验、5 处前端补丁替换与 V8 `vm.Script` 语法验证，并写入 `uipatch.json` 元数据。`install` / `sync` 在改写 `app.asar` **之前**先完成此步骤，避免前端锚点失配留下半更新状态。
+  2. `commitPatchedUi()` 采用简单的失败即关闭替换：若正式目录存在则先改名为同级 `.externalui-old-*`，再将 staging 目录改名为正式目录；成功后再删除 `.externalui-old-*`。若第二步失败，删除 staging 目录、保留 `.externalui-old-*` 并在抛出的 `PatchError`（退出码 `3`）中提示路径与重跑 `repair`。
 
-### 5.2 内容级备份配对校验与坏备份隔离重建
+### 5.2 内容级备份配对校验
 
-备份文件位于 `~/.local/share/antigravity-asar-backup/app.asar.orig`。`pairsWith(backupBuf, currentBuf)` 在内存中检验：
-1. `backupBuf` 自身必须可解析为合法 ASAR，且 `dist/languageServer.js` 不含 `AGY_UI_BUNDLE` 钩子；
-2. `backupBuf` 与 `currentBuf` 摘要相等，或对 `backupBuf` 重新执行一次 `patchAsarBuffer(backupBuf)` 后得到的 SHA256 与当前 `/opt/Antigravity/resources/app.asar` 完全相等。
+备份文件位于 `~/.local/share/antigravity-asar-backup/app.asar.orig`（不再生成未读取的 `.json` 与 `app.asar.unpacked.orig`）。`inspectBackup()` 与 `pairsWith(backupBuf, currentBuf)` 在内存中复核 `backupBuf` 可解析且不含钩子，并与当前 `app.asar` 摘要一致或重施钩子后逐字节一致。`ensurePairedBackup()` 仅区分两种状态：
+- **已挂钩状态（`isHooked === true`）**：若备份缺失、损坏或失配，经 `assertHookedBackupPaired()` 以退出码 `3` 拒绝中止并保留现场文件，提示重装软件包后重新 `install`；
+- **洁净未挂钩状态（`isHooked === false`）**：若备份与当前原版一致则复用，否则直接以当前原版 `atomicWriteFile` 覆盖刷新。
 
-`ensurePairedBackup(paths, currentAsarBuf, isHooked)` 在任何写入前严格区分已安装归档的两种状态：
-- **已挂钩状态（`isHooked === true`）**：此时备份是唯一可还原的原版依据。若备份缺失、无法解析、自身已含钩子或 `pairsWith()` 失配，立即抛出 `PatchError`（退出码 `3`）中止操作并保留现场文件，提示重装软件包后重新 `install`；
-- **洁净未挂钩状态（`isHooked === false`）**：若当前 `app.asar` 已确认是未挂钩的可解析原版（例如刚通过包管理器重装或升级），而历史备份损坏或误含钩子，脚本调用 `quarantineBackup()` 将旧坏备份隔离改名为 `app.asar.orig.unusable-<timestamp>`（保留证据绝不删除），随后直接从当前洁净归档记录全新配对备份，避免要求用户做一次多余的重装。
-
-在 `restore` 时，若 `pairsWith()` 不满足且未显式传入 `--force`，同样以退出码 `3` 拒绝写回，杜绝拿旧版本备份降级覆盖新版本安装。
+在 `restore` 时，若 `pairsWith()` 不满足且未显式传入 `--force`，同样以退出码 `3` 拒绝写回。
 
 ### 5.3 Pacman Hook 的 Root 信任边界与用户归属回收
 
-Pacman `PostTransaction` Hook 由 `libalpm` 以 `root` 身份、`HOME=/root` 环境直接通过 `execv(3)` 调用，脚本为此实施三项强制约束：
+Pacman `PostTransaction` Hook 由 `libalpm` 以 `root` 身份、`HOME=/root` 环境直接通过 `execv(3)` 调用，脚本实施以下约束：
 
-1. **按解析后的 UID 校验非 Root 目标账号**：当 `uid === 0` 且 `HOME === '/root'` 而未指定 `--user <username>`（或 `AGY_TARGET_USER`）时立即退出（退出码 `2`）；`resolveUserAccount()` 通过 `getent passwd` 解析真实 `uid`/`gid`/`home`，凡 `uid === 0`（无论传入 `root`、`0` 还是别名）一律拒绝，并使用解析出的规范用户名生成 `Exec = /usr/bin/node <scriptPath> sync --user <canonicalUser>`（不附加 `--quiet`，使升级同步摘要直接呈现在 Pacman 事务输出中）。同步完成后，`reclaimUserOwnership()` 将外置 UI 目录与备份目录统一 `chown` 归还该桌面用户。
-2. **脚本路径链强制 Root 审计（`auditRootOwnedChain`）**：`pacman-hook --write` 在写入 Hook 前，先对 `--script-path` 词法路径的每一级组件执行 `lstat`，**任一级为符号链接即拒绝**（防止审计与 Hook 执行之间重指目标）；随后对 `fs.realpathSync()` 解析出的**物理祖先链**逐级 `stat`，要求每一级均满足 `uid === 0` 且 `mode & 0o022 === 0`（组与其他用户均不可写）。
-3. **写入前可无损预演**：`pacman-hook --write --dry-run` 完整执行账号校验与路径权限链审计，仅输出目标路径而不创建文件。
+1. **按解析后的 UID 校验非 Root 目标账号**：当 `uid === 0` 且 `HOME === '/root'` 而未指定 `--user <username>`（或 `AGY_TARGET_USER`）时立即退出（退出码 `2`）；`resolveUserAccount()` 通过 `getent passwd` 解析真实 `uid`/`gid`/`home`，拒绝 `uid === 0`，并使用规范用户名生成 `Exec = /usr/bin/node <scriptPath> sync --user <canonicalUser>`。同步完成后，`reclaimUserOwnership()` 将外置 UI 目录与备份目录归还该用户。
+2. **脚本物理祖先链 Root 检查（`auditRootOwnedChain`）**：`pacman-hook --write` 在写入 Hook 前，沿 `fs.realpathSync()` 解析出的物理祖先链逐级 `stat`，要求每一级均满足 `uid === 0` 且 `(mode & 0o022) === 0`。
+3. **写入前预演**：`pacman-hook --write --dry-run` 执行账号校验与祖先链检查，仅输出目标路径而不创建文件。
 
-### 5.4 `--dry-run` 前置预检与 `verify` 结构化健康判定
+### 5.4 `--dry-run` 前置预检与 `verify` 健康判定
 
-- **`--dry-run` 全局零写入与按命令预检**：所有子命令在 `--dry-run` 模式下保证零文件/目录变动，并执行各自对应的只读预检——`install` / `sync` 调用共享 `preflightAll()`（运行完整 `cmdSelfTest` 并模拟 `ensurePairedBackup` 的全部分支，包括“已挂钩但缺失备份”与“已挂钩但备份损坏/失配”均与真实运行一样返回退出码 `3`）；`repair` 在内存中读取二进制、提取 `main.js` 并运行完整 5 处补丁与 V8 语法检查；`restore`、`extract`、`pacman-hook --write` 分别校验各自前置条件。
-- **`extract` 目录保护**：`assertSafeTargetDir()` 显式拒绝 `/`、`$HOME`、安装根目录及其直接父目录（退出码 `2`），并对任何已存在的非空目录或非普通目录以退出码 `3` 拒绝写入。
+- **CLI 解析与 `--dry-run` 预检**：全部脚本使用 Node.js `>= 18.3` 内置的 `node:util` `parseArgs` 解析参数。`install` / `sync` 在 `--dry-run` 模式下复用预读的 `app.asar` 缓冲区调用 `cmdSelfTest()`（内部共享 `checkWebBundleInMemory()`），已挂钩时同时复核 `assertHookedBackupPaired()`；`repair --dry-run` 同样复用 `checkWebBundleInMemory()`；`extract --dry-run` 复用 `assertEmptyOrAbsentDir()` 拦截非空目录；`restore` 与 `pacman-hook --write` 各自校验前置条件且不写磁盘。
 - **`verify` 结构化健康判定**：
-  1. 强制核验 `app.asar` 已含惰性钩子（`PATCHED`）且与 `app.asar.orig` 满足内容级 `pairsWith()` 配对；
-  2. 对外置 UI 目录中的 `uipatch.json` 执行严格对象校验（显式拒绝 JSON `null`、数组、原始类型、缺失 `lsVersion.cl` 或缺失 `mainJsSha256`），核对引擎构建 `CL` 对齐、记录哈希与磁盘 `main.js` 真实 SHA256 一致、校验 `main.js` V8 语法与补丁标记，并验证 `index.html` 存在；
-  3. 以只读方式检查 `~/.local/share/applications/antigravity.desktop`：若用户显式配置了 `AGY_UI_BUNDLE=<dir>` 则一并核验该目录可达，若未创建或未写入该变量则仅提示手动传参方式而不计入故障；任一核心受检项异常则汇总打印 `unhealthy` 清单并以退出码 `1` 结束。
+  1. 核验 `app.asar` 已含惰性钩子（`PATCHED`）且经 `inspectBackup()` 确认与 `app.asar.orig` 配对；
+  2. 单次读取外置 `main.js`，校验 `uipatch.json` 为有效对象且包含字符串 `lsVersion.cl` 与 `mainJsSha256`（损坏时仅报告单条错误），核对引擎构建 `CL` 与 SHA256；哈希一致时跳过重复的全量 `vm.Script` 语法解析，缺失或失配时再执行语法检查，并确认 `index.html` 存在；
+  3. 通过 `readDesktopBundleEnv()` 只读检查 `~/.local/share/applications/antigravity.desktop` 中常见 `env AGY_UI_BUNDLE=<dir>` 赋值，若存在则核验目标 `main.js` 可达；任一核心受检项异常则以退出码 `1` 结束。

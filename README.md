@@ -5,7 +5,7 @@
 - 补齐企业网关模式下被隐藏的原生工作台界面，恢复 `Extensions`、Git Diff 审查、PDF / Notebook 预览、内置浏览器、快捷键自定义与生成式 UI 等受实验表门控的功能。
 - 开放 `Settings -> Developer` 实验开关面板并修复候选框样式与滚动问题，开关微调实时生效并持久化保存于 `~/.config/Antigravity/app_storage.json`。
 - 在输入框右下角新增上下文用量与输出速率指示器，可查看上下文构成与单轮 / 全会话推理遥测（面板结构与各指标说明见 [《原理与使用指南》](docs/overview-and-guide.md)）。
-- 仅需 Node.js `>= 18` 标准库，**不修改 `language_server` 二进制**（可与 [`antigravity-context-unlock`](https://github.com/MatrixC7/antigravity-context-unlock) 共存），不传入环境变量即按原厂界面启动。
+- 仅需 Node.js `>= 18.3` 标准库，**不修改 `language_server` 二进制**（可与 [`antigravity-context-unlock`](https://github.com/MatrixC7/antigravity-context-unlock) 共存），不传入环境变量即按原厂界面启动。
 
 ---
 
@@ -90,9 +90,9 @@ sudo node /usr/local/share/antigravity-uipatch/antigravity_uipatch.mjs pacman-ho
 
 ## 兼容性
 
-- **适用范围**：Linux x86-64 版 Antigravity 桌面端，仅需 Node.js `>= 18` 标准库。
+- **适用范围**：Linux x86-64 版 Antigravity 桌面端，仅需 Node.js `>= 18.3` 标准库。
 - **版本支持与 Tag**：
-  - `main`：持续维护分支，支持 `antigravity >= 2.31`（已验证至 `2.39.0-1` / `CL 1038497264`）。
+  - `main`：持续维护分支，支持 `antigravity >= 2.38`（已验证至 `2.39.0-1` / `CL 1038497264`）。
   - `v2.38`：历史归档里程碑，覆盖 `2.31`–`2.38`（`CL 1035709027`）。
   - `v2.37`：历史归档里程碑，覆盖 `2.31`–`2.37`（`CL 1033035865`）。
   - `v2.35`：历史里程碑，适配 `2.35` 折行锚点。

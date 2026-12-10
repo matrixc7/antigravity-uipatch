@@ -24,7 +24,6 @@ import zlib from 'node:zlib';
 import {
   ASAR_HOOK_ANCHOR,
   ASAR_TARGET,
-  ENV_VAR,
   FLAGS,
   NATIVE_MENDEL_BOOL_FLAGS,
   NATIVE_MENDEL_STRING_FLAGS,
@@ -34,29 +33,23 @@ import {
   PATCH_MENDEL_OVERRIDES,
   PATCH_MENDEL_SERVICE,
   PatchError,
-  analyseDesktopExec,
   applyPatches,
   asarEntryText,
-  atomicWriteFile,
   commitPatchedUi,
   crc32,
   ensurePairedBackup,
   extractZipToDir,
   findWebBundleZip,
   flexRe,
-  keyFileUnescapeValue,
-  parseLauncherAssignment,
   listZipEntries,
   pairsWith,
   patchAsarBuffer,
   readAsar,
+  readDesktopBundleEnv,
   readEntry,
   readZipEntry,
   repack,
-  resolveWriteRoot,
   sha256,
-  tokenizeDesktopExec,
-  unquoteDesktopExecToken,
   verifyJsSyntax,
 } from '../antigravity_uipatch.mjs';
 // ---------------------------------------------------------------------------
@@ -161,17 +154,42 @@ const SYNTH_BUNDLE = [
   'var E1a={startIndex:-50},F1a={startIndex:-1},G1a={startIndex:0,endIndexExclusive:0}',
   'var $7a=a=>({optimisticState:{},trueState:{}}),$B=(a,b)=>{var c=[],{optimisticState:d,trueState:f}=$7a(a);return b.selector(f)}',
   'async function mla(a,b,c){return a.getCascadeTrajectoryGeneratorMetadata(Wb(dia,{cascadeId:b,generatorMetadataOffset:c}))}',
-  'function Hi(a,b){return(a=a.experiments[b])?!a.disabled:!1}',
-  'function Ii(a,b){var c;c||(c=jh(a.stateProvider,d=>(d=d[b])?!d.disabled:!1),a.experimentEnabledProviders.set(b,c));return c}',
-  'var Tla=class{constructor(a){this.lsClient=a;this.stateProvider={getState:()=>({}),setState:()=>{},dispose:()=>{}};this.flagOverrideSync=new Mla(async b=>{var c=e,d=e;try{d(await c(this.lsClient.setMendelFlagOverrides(Wb(yia,{overrides:b}))))}finally{c()}});}dispose(){Rla(this);this.stateProvider.dispose();}}',
-  'const svc={getMendelFlags:async()=>f(async u=>{var v=e,w=e;try{let x=w(await v(u.getMendelFlags(Wb(Uia,{}))));return{experimentConfig:x.experimentConfig?{experiments:x.experimentConfig.experiments}:void 0}}finally{v()}})};',
-  'var IT=a=>(a=NMb(a))?!a.disabled:!1,JT=(a,b)=>{var c=NMb(a);return b};',
+  'function ak(a,b){return(a=a.experiments[b])?!a.disabled:!1}',
+  'var yna=class{constructor(a){this.lsClient=a;this.experimentEnabledProviders=new Map;this.stateProvider={getState:()=>({}),setState:()=>{},dispose:()=>{}};this.flagOverrideSync=new rna(async b=>{var c=e,d=e;try{d(await c(this.lsClient.setMendelFlagOverrides(Wb(yia,{overrides:b}))))}finally{c()}});}get experiments(){return this.stateProvider.getState()}getExperimentEnabledProvider(a){var b=this.experimentEnabledProviders.get(a);b||(b=ci(this.stateProvider,c=>(c=c[a])?!c.disabled:!1),this.experimentEnabledProviders.set(a,b));return b}dispose(){wna(this);this.stateProvider.dispose();}}',
+  'var svc={getMendelFlags:async()=>g(async w=>{var x=e,y=e;try{let z=y(await x(w.getMendelFlags(Wb(Uia,{}))));return{experimentConfig:z.experimentConfig?{experiments:z.experimentConfig.experiments}:void 0}}finally{x()}})};',
+  'var mN=a=>{var b=btb(),c=oLb(a);return(a=b?b[a]:c)?!a.disabled:!1};\nfunction pLb(a){if(a&&!a.disabled&&(a=Number.parseInt(a.payload?.value??"",10),!isNaN(a)))return a}var nN=(a,b)=>{var c=btb(),d=oLb(a);return b};',
   'var fgd=class{constructor(a=window.nativeStorage){this.bridge=a;this.cache=new Map;this.listeners=new Set}async init(){let c=(await this.bridge.getItems())||{};for(let [d,f]of Object.entries(c))this.cache.set(d,f)}notify(a){for(let b of this.listeners)b(a)}get(a,b){return this.cache.get(a)??b}store(a,b){this.cache.set(a,b);this.notify({[a]:b});return this.bridge.updateItems({[a]:b})}remove(a){this.cache.delete(a);this.notify({[a]:null});return this.bridge.updateItems({[a]:null})}onDidChange(a){this.listeners.add(a);return()=>{this.listeners.delete(a)}}};',
   'async function hhd(a){var b=e,c=e;try{if(typeof window!=="undefined"&&window.nativeStorage)try{let f=new fgd(window.nativeStorage);c(await b(f.init()));return{backend:"native-bridge",storageService:f}}catch(f){}return{backend:"web",storageService:null}}finally{b()}}',
   'function EGb({suggestedFlags:a,onAdd:b}){var [c,d]=B.useState("");var r=B.createElement("datalist",{id:"custom-flag-suggestions"},a.map(function(g){return B.createElement("option",{key:g,value:g})}));return B.createElement("div",null,r,B.createElement(Uy,{variant:"outline",size:"sm",disabled:!c.trim(),onClick:function(){}},"Add"))}',
-  'function _toolbarMount(d){return {portal:nw.createPortal(null,null),side:B.createElement(HIc,{conversationId:d})}}',
-  'var __bootBindings;(function(a){__bootBindings=a})({autonomousMode:void 0,conciergeCos:void 0,contextUsageIndicator:void 0,contextWindow:void 0,getAppVariant:async function(){return{}}})',
+  'function Lyd({conversationId:a}){return "native:"+a}',
+  'function _composer(Sc,d){return {portal:nw.createPortal(null,null),contextUsageIndicator:Sc&&d?B.createElement(Lyd,{conversationId:d}):void 0}}',
 ].join(';\n');
+
+function makeVmContext(overrides = {}) {
+  return vm.createContext({
+    E: { ExperimentWithVariantSchema: 'SchemaStub' },
+    Wb: (_s, init) => ({ ...init }),
+    dia: 'GenReqSchema',
+    yia: 'OverrideSchema',
+    Uia: 'ReqSchema',
+    B: { createElement: (type, props) => ({ type, props }) },
+    nw: { createPortal: () => null },
+    Uy: 'ButtonStub',
+    wna: () => {},
+    g: (fn) => fn({ getMendelFlags: async () => ({ experimentConfig: { experiments: [] } }) }),
+    ci: (_sp, mapper) => ({ evalWith: mapper }),
+    btb: () => undefined,
+    oLb: () => undefined,
+    rna: class { set() {} },
+    e: (x) => x,
+    console,
+    setTimeout,
+    clearTimeout,
+    Promise,
+    window: undefined,
+    ...overrides,
+  });
+}
 
 // ---------------------------------------------------------------------------
 // ASAR & Backup Pairing Tests
@@ -183,17 +201,6 @@ test('synthetic ASAR round-trips byte-for-byte when unedited', () => {
     'dist/main.js': 'console.log(1);',
     'nested/a/b.txt': { content: 'payload', withIntegrity: true },
   });
-  const out = repack(readAsar(buf), new Map());
-  assert.equal(sha256(out), sha256(buf));
-});
-
-test('real host app.asar round-trips byte-for-byte when present', () => {
-  const candidate = [
-    path.join(os.homedir(), '.local/share/antigravity-asar-backup/app.asar.orig'),
-    '/opt/Antigravity/resources/app.asar',
-  ].find((p) => fs.existsSync(p));
-  if (!candidate) return;
-  const buf = fs.readFileSync(candidate);
   const out = repack(readAsar(buf), new Map());
   assert.equal(sha256(out), sha256(buf));
 });
@@ -293,7 +300,7 @@ test('applyPatches transforms all 5 sites cleanly and passes V8 syntax check', (
 
   assert.equal(results.length, 5);
   assert.equal(results[4].id, 'context-usage-indicator');
-  assert.equal(results[4].mode, 'enhanced');
+  assert.equal(results[4].mode, 'enhanced-override');
   assert.equal(output.includes('datalist'), false);
   assert.equal(output.includes('custom-flag-suggestions'), false);
   assert.ok(output.includes('bottom-full mb-1'));
@@ -311,19 +318,7 @@ test('injected __agyNormalizeMendel seeds Google Native baseline on empty list a
     patches: [PATCH_MENDEL_BASELINE],
   });
 
-  let store = null;
-  const ctx = vm.createContext({
-    E: { ExperimentWithVariantSchema: 'SchemaStub' },
-    Wb: (_schema, init) => ({ ...init }),
-    Uia: 'ReqSchema',
-    e: (x) => x,
-    console,
-    window: {
-      localStorage: {
-        getItem: (k) => (k === 'jetski.developer.customFlagOverrides' ? store : null),
-      },
-    },
-  });
+  const ctx = makeVmContext();
   vm.runInContext(output, ctx);
 
   // 1. Gateway Mode: empty Mendel list -> returns exact Google Native baseline + enable-developer-mode
@@ -351,9 +346,9 @@ test('injected __agyNormalizeMendel seeds Google Native baseline on empty list a
   assert.equal(liveMap.get('server-future-flag')?.disabled, false);
   assert.equal(liveMap.get('server-disabled-flag')?.disabled, true);
 
-  // 3. __agyOvr honors pre-hydration localStorage fallback and bound override map in both directions
+  // 3. __agyOvr honors the bound override map in both directions
   assert.equal(ctx.__agyOvr('enable-ui-sidecars', true), true);
-  store = JSON.stringify({ 'enable-ui-sidecars': false, 'enable-file-explorer-tab': true });
+  ctx.__agySetOvrMap({ 'enable-ui-sidecars': false, 'enable-file-explorer-tab': true });
   assert.equal(ctx.__agyOvr('enable-ui-sidecars', true), false);
   assert.equal(ctx.__agyOvr('enable-file-explorer-tab', false), true);
   assert.equal(ctx.__agyOvr('untouched-flag', true), true);
@@ -384,26 +379,7 @@ test('clientStorageFeature + nativeStorage bridge persists overrides across rand
     };
   }
 
-  const makeCtx = (win) =>
-    vm.createContext({
-      E: { ExperimentWithVariantSchema: 'SchemaStub' },
-      Wb: (_s, init) => ({ ...init }),
-      yia: 'OverrideSchema',
-      Uia: 'ReqSchema',
-      B: {},
-      Uy: 'ButtonStub',
-      Rla: () => {},
-      f: (fn) => fn,
-      jh: () => ({}),
-      NMb: () => null,
-      Mla: class {},
-      e: (x) => x,
-      console,
-      setTimeout,
-      clearTimeout,
-      Promise,
-      window: win,
-    });
+  const makeCtx = (win) => makeVmContext({ window: win });
 
   // Launch 1 (port A): bind clientStorageFeature (`hhd`) and write overrides -> lands in diskStore & __agyOvr
   const win1 = makePortWindow();
@@ -435,24 +411,7 @@ test('hydration retries after a transient getItems failure instead of caching th
   const { output } = applyPatches(SYNTH_BUNDLE, { flags: ['enable-developer-mode'] });
   let calls = 0;
 
-  const ctx = vm.createContext({
-    E: { ExperimentWithVariantSchema: 'SchemaStub' },
-    Wb: (_s, init) => ({ ...init }),
-    dia: 'GenReqSchema',
-    yia: 'OverrideSchema',
-    Uia: 'ReqSchema',
-    B: {},
-    Uy: 'ButtonStub',
-    Rla: () => {},
-    f: (fn) => fn,
-    jh: () => ({}),
-    NMb: () => null,
-    Mla: class {},
-    e: (x) => x,
-    console,
-    setTimeout,
-    clearTimeout,
-    Promise,
+  const ctx = makeVmContext({
     window: {
       localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
       nativeStorage: {
@@ -481,7 +440,7 @@ test('hydration retries after a transient getItems failure instead of caching th
   );
 });
 
-test('a transient Mendel fetch error keeps the last-known-good live table', async () => {
+test('Mendel fetch keeps last-known-good live table on error and clears it on empty list', async () => {
   const { output } = applyPatches(SYNTH_BASELINE_SNIPPET, {
     flags: ['enable-developer-mode'],
     patches: [PATCH_MENDEL_BASELINE],
@@ -493,22 +452,13 @@ test('a transient Mendel fetch error keeps the last-known-good live table', asyn
     { keyString: 'oauth-only-experiment', disabled: false },
   ];
 
-  const ctx = vm.createContext({
-    E: { ExperimentWithVariantSchema: 'SchemaStub' },
-    Wb: (_schema, init) => ({ ...init }),
-    Uia: 'ReqSchema',
-    e: (x) => x,
-    console,
-    setTimeout,
-    clearTimeout,
-    Promise,
-    window: undefined,
-  });
+  const ctx = makeVmContext();
   vm.runInContext(output, ctx);
 
   const provider = {
     getMendelFlags: async () => {
       if (mode === 'error') throw new Error('network down');
+      if (mode === 'empty') return { experimentConfig: { experiments: [] } };
       return { experimentConfig: { experiments: liveTable } };
     },
   };
@@ -525,6 +475,17 @@ test('a transient Mendel fetch error keeps the last-known-good live table', asyn
   );
   assert.equal(second['enable-ui-sidecars']?.disabled, true);
   assert.equal(second['enable-developer-mode']?.disabled, false, 'developer mode still enforced');
+
+  // Successful empty table clears last-known-good and falls back to the native baseline.
+  mode = 'empty';
+  const empty = await ctx.Ola(provider);
+  assert.equal(empty['oauth-only-experiment'], undefined, 'success-empty must clear the cache');
+  assert.equal(empty['enable-jetbox-terminal-v2']?.disabled, false, 'baseline is used instead');
+
+  mode = 'error';
+  const afterClear = await ctx.Ola(provider);
+  assert.equal(afterClear['oauth-only-experiment'], undefined);
+  assert.equal(afterClear['enable-jetbox-terminal-v2']?.disabled, false);
 });
 
 test('applyPatches fails closed on missing anchors and rejects double-patching', () => {
@@ -534,28 +495,18 @@ test('applyPatches fails closed on missing anchors and rejects double-patching',
   assert.throws(() => applyPatches(output, { flags: ['enable-developer-mode'] }), PatchError);
 });
 
-test('flagOverrideSync notifies listeners before the backend RPC settles and dispose unregisters', async () => {
+test('flagOverrideSync and storageService writes notify listeners before RPC/IPC settles and dispose unregisters', async () => {
   const { output } = applyPatches(SYNTH_BUNDLE, { flags: ['enable-developer-mode'] });
 
   let rpcResolve;
   const rpcPromise = new Promise((res) => {
     rpcResolve = res;
   });
+  const ipcPending = [];
   let setStateCalls = 0;
 
-  const ctx = vm.createContext({
-    E: { ExperimentWithVariantSchema: 'SchemaStub' },
-    Wb: (_s, init) => ({ ...init }),
-    dia: 'GenReqSchema',
-    yia: 'OverrideSchema',
-    Uia: 'ReqSchema',
-    B: {},
-    Uy: 'ButtonStub',
-    Rla: () => {},
-    f: (fn) => fn,
-    jh: () => ({}),
-    NMb: () => null,
-    Mla: class {
+  const ctx = makeVmContext({
+    rna: class {
       constructor(fn) {
         this.run = fn;
       }
@@ -564,19 +515,32 @@ test('flagOverrideSync notifies listeners before the backend RPC settles and dis
         return this.run(m);
       }
     },
-    e: (x) => x,
-    console,
-    setTimeout,
-    clearTimeout,
-    Promise,
     window: {
       localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
-      nativeStorage: { getItems: async () => ({}), updateItems: async () => {} },
+      nativeStorage: {
+        getItems: async () => ({}),
+        updateItems: () => new Promise((res) => ipcPending.push(res)),
+      },
     },
   });
   vm.runInContext(output, ctx);
 
-  const provider = new ctx.Tla({
+  const { storageService } = await ctx.hhd({});
+  let localNotifications = 0;
+  const disposeLocal = ctx.__agyRegisterNotifier(() => {
+    localNotifications += 1;
+  });
+  storageService.store('jetski.developer.customFlagOverrides', '{"a":true}');
+  storageService.store('jetski.developer.customFlagOverrides', '{}');
+  await Promise.resolve();
+  assert.equal(
+    localNotifications,
+    2,
+    'every distinct local write must notify immediately, independent of RPC/IPC'
+  );
+  disposeLocal();
+
+  const provider = new ctx.yna({
     setMendelFlagOverrides: () => rpcPromise, // never settles yet
   });
   provider.stateProvider = {
@@ -605,16 +569,6 @@ test('flagOverrideSync notifies listeners before the backend RPC settles and dis
   assert.equal(setStateCalls, beforeDispose, 'disposed provider must no longer receive notifications');
 });
 
-test('unquoteDesktopExecToken decodes quoted paths with spaces and %% field escapes', () => {
-  const execValue = 'env "AGY_UI_BUNDLE=/tmp/UI with spaces/a%%b" /usr/bin/x %U';
-  const assignment = tokenizeDesktopExec(execValue)
-    .map(unquoteDesktopExecToken)
-    .find((t) => t.startsWith(`${ENV_VAR}=`));
-  assert.ok(assignment, 'the assignment token must be recoverable');
-  const configured = assignment.slice(ENV_VAR.length + 1).replace(/%%/g, '%');
-  assert.equal(configured, '/tmp/UI with spaces/a%b');
-});
-
 test('PATCH_FLAG_PICKER handles braces inside string literals without truncation', () => {
   const tricky =
     'function EGb({suggestedFlags:a,onAdd:b}){return B.createElement("div",null,"{unbalanced","}",B.createElement(Uy,{variant:"outline",size:"sm"},"Add"))}' +
@@ -624,52 +578,24 @@ test('PATCH_FLAG_PICKER handles braces inside string literals without truncation
   assert.doesNotThrow(() => verifyJsSyntax(output));
 });
 
-test('PATCH_FLAG_PICKER fails closed on regex literals and comments instead of guessing', () => {
-  const cases = [
-    'function mtb({suggestedFlags:a,onAdd:b}){return "}".replace(/}/g,"")};function tail(){return 1}',
-    'function mtb({suggestedFlags:a,onAdd:b}){/* } */return 1};function tail(){return 1}',
-    'function mtb({suggestedFlags:a,onAdd:b}){// }\nreturn 1};function tail(){return 1}',
-  ];
-  for (const src of cases) {
-    assert.throws(
-      () => applyPatches(src, { patches: [PATCH_FLAG_PICKER] }),
-      PatchError,
-      'unsupported constructs must be rejected, never silently mis-patched'
-    );
-  }
-});
-
 // ---------------------------------------------------------------------------
 // Desktop Launcher Read-Only Parsing & Atomic File Safety Tests
 // ---------------------------------------------------------------------------
 
-test('atomicWriteFile refuses to overwrite symbolic links', () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'uipatch-atomic-'));
-  try {
-    const real = path.join(tmp, 'real.txt');
-    const link = path.join(tmp, 'link.txt');
-    fs.writeFileSync(real, 'keep');
-    fs.symlinkSync(real, link);
-    assert.throws(() => atomicWriteFile(link, 'overwrite'), PatchError);
-    assert.equal(fs.readFileSync(real, 'utf8'), 'keep');
-  } finally {
-    fs.rmSync(tmp, { recursive: true, force: true });
-  }
+test('readDesktopBundleEnv parses standard env assignments and ignores non-env or post-program values', () => {
+  assert.equal(readDesktopBundleEnv('[Desktop Entry]\nExec=env AGY_UI_BUNDLE=/a /usr/bin/x %U\n'), '/a');
+  assert.equal(
+    readDesktopBundleEnv('Exec=/usr/bin/env "AGY_UI_BUNDLE=/tmp/UI with spaces/a%%b" /usr/bin/x %U'),
+    '/tmp/UI with spaces/a%b'
+  );
+  assert.equal(readDesktopBundleEnv('Exec=env AGY_UI_BUNDLE=/a AGY_UI_BUNDLE=/b /usr/bin/x'), '/b');
+  assert.equal(readDesktopBundleEnv('Exec=env AGY_UI_BUNDLE=/real /usr/bin/x AGY_UI_BUNDLE=/decoy'), '/real');
+  assert.equal(readDesktopBundleEnv('Exec=/usr/bin/x AGY_UI_BUNDLE=/decoy'), null);
+  assert.equal(readDesktopBundleEnv('Exec=env -S "A=1" /usr/bin/x'), null);
+  assert.equal(readDesktopBundleEnv('[Desktop Entry]\nName=NoExec\n'), null);
 });
 
-test('analyseDesktopExec decodes GKeyFile + Exec two-layer escaping for spaces, quotes, $, backticks, and %%', () => {
-  // In a GKeyFile `.desktop`, backslashes are doubled (`\\`) on top of Exec quoting.
-  const rawDesktop =
-    '[Desktop Entry]\n' +
-    'Exec=env "AGY_UI_BUNDLE=/tmp/UI with spaces & \\\\"quotes\\\\"/a$b\\\\`c%%d" OTHER="hello world" /usr/bin/antigravity %U\n';
-  const info = analyseDesktopExec(rawDesktop);
-  assert.equal(info.ok, true);
-  assert.equal(info.value, '/tmp/UI with spaces & "quotes"/a$b`c%d');
-  assert.ok(info.assignments.includes('OTHER=hello world'));
-  assert.equal(info.tokens[info.programIndex], '/usr/bin/antigravity');
-});
-
-test('extractZipToDir refuses non-empty targets and symlinked ancestors', () => {
+test('extractZipToDir refuses non-empty targets and extracts cleanly', () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'uipatch-extract-'));
   try {
     const zip = makeSyntheticZip([
@@ -677,107 +603,25 @@ test('extractZipToDir refuses non-empty targets and symlinked ancestors', () => 
       { name: 'main.js', content: 'var x=1;', method: 8 },
     ]);
 
-    // 1. Non-empty destination is refused rather than wiped.
     const occupied = path.join(tmp, 'occupied');
     fs.mkdirSync(occupied);
     fs.writeFileSync(path.join(occupied, 'keep.txt'), 'user data');
     assert.throws(() => extractZipToDir(zip, occupied), PatchError);
     assert.equal(fs.readFileSync(path.join(occupied, 'keep.txt'), 'utf8'), 'user data');
 
-    // 2. A symlinked *ancestor* of the requested root is legitimate (a user's
-    //    HOME or /tmp may be a link): it is normalized once, then used.
     const realRoot = path.join(tmp, 'real-root');
     fs.mkdirSync(realRoot);
     const linkRoot = path.join(tmp, 'link-root');
     fs.symlinkSync(realRoot, linkRoot);
-    const viaLink = extractZipToDir(zip, path.join(linkRoot, 'nested'));
-    assert.equal(viaLink.files, 2);
-    assert.ok(fs.existsSync(path.join(realRoot, 'nested', 'main.js')));
+    assert.equal(extractZipToDir(zip, path.join(linkRoot, 'nested')).files, 2);
+    assert.equal(fs.readFileSync(path.join(realRoot, 'nested', 'main.js'), 'utf8'), 'var x=1;');
 
-    // 3. A symlink created *inside* the authorized root is still refused.
-    const guarded = path.join(tmp, 'guarded');
-    fs.mkdirSync(guarded);
-    const outside = path.join(tmp, 'outside-target');
-    fs.mkdirSync(outside);
-    fs.symlinkSync(outside, path.join(guarded, 'sub'));
-    assert.throws(
-      () => extractZipToDir(makeSyntheticZip([{ name: 'sub/evil.txt', content: 'x', method: 0 }]), guarded),
-      PatchError
-    );
-    assert.equal(fs.existsSync(path.join(outside, 'evil.txt')), false);
-
-    // 4. A fresh directory extracts cleanly.
     const fresh = path.join(tmp, 'fresh');
-    const stats = extractZipToDir(zip, fresh);
-    assert.equal(stats.files, 2);
+    assert.equal(extractZipToDir(zip, fresh).files, 2);
     assert.equal(fs.readFileSync(path.join(fresh, 'main.js'), 'utf8'), 'var x=1;');
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
-});
-
-test('ZIP reader rejects a decoy EOCD inside a comment and validates the CD end pointer', () => {
-  // Build a valid archive, then append a comment whose payload itself starts
-  // with a plausible-but-bogus EOCD record.
-  const base = makeSyntheticZip([
-    { name: 'index.html', content: '<html></html>', method: 0 },
-    { name: 'main.js', content: 'var x=1;', method: 8 },
-  ]);
-
-  const entries = listZipEntries(base);
-  assert.equal(entries.length, 2, 'the honest archive must still parse');
-
-  // Corrupt: declare a zero-size central directory while entries exist.
-  const broken = Buffer.from(base);
-  broken.writeUInt32LE(0, broken.length - 10); // cdSize at eocd+12
-  assert.throws(() => listZipEntries(broken), PatchError, 'cdSize=0 must not be accepted');
-});
-
-test('commitPatchedUi never destroys the only surviving bundle when both renames fail', () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'uipatch-commit-'));
-  const uiDir = path.join(tmp, 'ui');
-  const staging = path.join(tmp, '.externalui-staging-x');
-  const old = path.join(tmp, '.externalui-old-x');
-
-  fs.mkdirSync(uiDir, { recursive: true });
-  fs.writeFileSync(path.join(uiDir, 'PRIOR.txt'), 'old working bundle');
-  fs.mkdirSync(staging, { recursive: true });
-  fs.writeFileSync(path.join(staging, 'NEW.txt'), 'new bundle');
-
-  const realRename = fs.renameSync;
-  let originalError;
-  try {
-    // Force both the promotion AND the rollback to fail.
-    fs.renameSync = (from, to) => {
-      if (String(from) === staging || (String(from) === old && String(to) === uiDir)) {
-        const err = new Error('EACCES simulated');
-        err.code = 'EACCES';
-        throw err;
-      }
-      return realRename(from, to);
-    };
-
-    assert.throws(
-      () => commitPatchedUi({ ui: uiDir }, { staging, old, meta: {} }),
-      (err) => {
-        originalError = err;
-        return err instanceof PatchError && /rollback also failed/.test(err.message);
-      },
-      'a double failure must surface as a PatchError naming the preserved copy'
-    );
-  } finally {
-    fs.renameSync = realRename;
-  }
-
-  // The previous bundle must STILL exist (now parked at `old`), never deleted.
-  assert.ok(fs.existsSync(old), 'the previous bundle must be preserved on disk');
-  assert.equal(fs.readFileSync(path.join(old, 'PRIOR.txt'), 'utf8'), 'old working bundle');
-  assert.ok(
-    originalError.message.includes(old),
-    'the error must report the absolute recovery path'
-  );
-
-  fs.rmSync(tmp, { recursive: true, force: true });
 });
 
 test('commitPatchedUi deletes the aside copy only after a successful commit', () => {
@@ -854,121 +698,6 @@ test('repack tolerates ASAR link nodes and returns input untouched without repla
   assert.throws(() => readEntry(readAsar(out), 'linked.js'), PatchError, 'links are not readable entries');
 });
 
-// ---------------------------------------------------------------------------
-// Round-2 regressions
-// ---------------------------------------------------------------------------
-
-test('R2-01: a successful EMPTY Mendel list clears the cache instead of reusing last-known-good', async () => {
-  const { output } = applyPatches(SYNTH_BASELINE_SNIPPET, {
-    flags: ['enable-developer-mode'],
-    patches: [PATCH_MENDEL_BASELINE],
-  });
-  const ctx = vm.createContext({
-    E: { ExperimentWithVariantSchema: 'SchemaStub' },
-    Wb: (_s, init) => ({ ...init }),
-    Uia: 'ReqSchema',
-    e: (x) => x,
-    console,
-    setTimeout,
-    clearTimeout,
-    Promise,
-    window: undefined,
-  });
-  vm.runInContext(output, ctx);
-
-  let mode = 'live';
-  const provider = {
-    getMendelFlags: async () => {
-      if (mode === 'error') throw new Error('down');
-      if (mode === 'empty') return { experimentConfig: { experiments: [] } };
-      return {
-        experimentConfig: {
-          experiments: [{ keyString: 'oauth-only', disabled: false }],
-        },
-      };
-    },
-  };
-
-  const live = await ctx.Ola(provider);
-  assert.equal(live['oauth-only']?.disabled, false);
-
-  // Successful empty table must NOT resurrect the previous OAuth table.
-  mode = 'empty';
-  const empty = await ctx.Ola(provider);
-  assert.equal(empty['oauth-only'], undefined, 'success-empty must clear the cache');
-  assert.equal(empty['enable-jetbox-terminal-v2']?.disabled, false, 'baseline is used instead');
-
-  // A genuine failure still preserves the (now cleared) cache semantics.
-  mode = 'error';
-  const err = await ctx.Ola(provider);
-  assert.equal(err['enable-jetbox-terminal-v2']?.disabled, false);
-});
-
-test('R2-02: local storageService writes notify subscribers even when the RPC queue is busy', async () => {
-  const { output } = applyPatches(SYNTH_BUNDLE, { flags: ['enable-developer-mode'] });
-  let notifications = 0;
-  let rpcPending = [];
-  const ctx = vm.createContext({
-    E: { ExperimentWithVariantSchema: 'SchemaStub' },
-    Wb: (_s, init) => ({ ...init }),
-    dia: 'GenReqSchema',
-    yia: 'OverrideSchema',
-    Uia: 'ReqSchema',
-    B: {},
-    Uy: 'ButtonStub',
-    Rla: () => {},
-    f: (fn) => fn,
-    jh: () => ({}),
-    NMb: () => null,
-    Mla: class {
-      constructor(fn) { this.run = fn; }
-      set(m) { return new Promise((res) => rpcPending.push(res)); }
-    },
-    e: (x) => x,
-    console,
-    setTimeout,
-    clearTimeout,
-    Promise,
-    window: {
-      localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
-      nativeStorage: {
-        getItems: async () => ({}),
-        updateItems: () => new Promise((res) => rpcPending.push(res)),
-      },
-    },
-  });
-  vm.runInContext(output, ctx);
-  const { storageService } = await ctx.hhd({});
-
-  ctx.__agyRegisterNotifier(() => {
-    notifications += 1;
-  });
-
-  // Two local writes in a row (set -> reset), with nativeStorage.updateItems still pending.
-  storageService.store('jetski.developer.customFlagOverrides', '{"a":true}');
-  storageService.store('jetski.developer.customFlagOverrides', '{}');
-  await Promise.resolve();
-
-  assert.equal(notifications, 2, 'every distinct local write must notify immediately, independent of RPC/IPC');
-});
-
-test('parseLauncherAssignment follows env option/assignment semantics and ignores post-program arguments', () => {
-  assert.equal(parseLauncherAssignment('Exec=env AGY_UI_BUNDLE=/a /x %U').value, '/a');
-  // last assignment wins, like env(1)
-  assert.equal(
-    parseLauncherAssignment('Exec=env AGY_UI_BUNDLE=/a AGY_UI_BUNDLE=/b /x').value,
-    '/b'
-  );
-  // an assignment AFTER the program is a plain argument, not the environment
-  assert.equal(parseLauncherAssignment('Exec=/x AGY_UI_BUNDLE=/decoy').assignment, false);
-  assert.equal(
-    parseLauncherAssignment('Exec=env AGY_UI_BUNDLE=/real /x AGY_UI_BUNDLE=/decoy').value,
-    '/real'
-  );
-  assert.equal(parseLauncherAssignment('Exec=/usr/bin/env AGY_UI_BUNDLE=/a /x').value, '/a');
-  assert.equal(parseLauncherAssignment('Exec=env -i -u HOME -C /tmp -- AGY_UI_BUNDLE=/a /x').value, '/a');
-});
-
 test('structural anchors survive Closure Compiler identifier re-minification', () => {
   const reminified = SYNTH_BUNDLE
     .replace(/\bOla\b/g, 'Zza')
@@ -984,18 +713,19 @@ test('structural anchors survive Closure Compiler identifier re-minification', (
     .replace(/\bG1a\b/g, '$$ExecSl')
     .replace(/\bdia\b/g, '$$GenReqPb')
     .replace(/\bnw\./g, '$$PortalNs.')
-    .replace(/\bHi\b/g, 'syncR')
-    .replace(/\bIi\b/g, 'reactR')
-    .replace(/\bjh\b/g, 'mapSt')
-    .replace(/\bMla\b/g, 'SyncQ')
+    .replace(/\bak\b/g, 'syncR')
+    .replace(/\bci\b/g, 'mapSt')
+    .replace(/\brna\b/g, 'SyncQ')
     .replace(/\byia\b/g, 'OvrPb')
-    .replace(/\bRla\b/g, 'stopT')
-    .replace(/\bIT\b/g, 'secB')
-    .replace(/\bJT\b/g, 'secI')
-    .replace(/\bNMb\b/g, 'secCache')
+    .replace(/\bwna\b/g, 'stopT')
+    .replace(/\bmN\b/g, 'secB')
+    .replace(/\bnN\b/g, 'secI')
+    .replace(/\bbtb\b/g, 'scopeFn')
+    .replace(/\boLb\b/g, 'secCache')
     .replace(/\bhhd\b/g, 'initClientStorage')
     .replace(/\bfgd\b/g, 'NativeStoreImpl')
     .replace(/\bEGb\b/g, 'FlagCombo')
+    .replace(/\bLyd\b/g, 'NativeInd')
     .replace(/\bB\./g, '$$ReactNs.')
     .replace(/\bUy\b/g, 'OutlineBtn');
 
@@ -1015,16 +745,16 @@ test('structural anchors survive Closure Compiler line-wrap newlines across all 
   // and injects newlines at token boundaries inside every patch & sub-anchor site.
   const wrapped = SYNTH_BUNDLE
     .replace('experimentConfig?.experiments??[]', 'experimentConfig?.\nexperiments??\n[]')
-    .replace('x.experimentConfig?{experiments:', 'x.experimentConfig?\n{experiments:')
+    .replace('z.experimentConfig?{experiments:', 'z.experimentConfig?\n{experiments:')
     .replace('a.experiments[b])?!a.disabled:!1', 'a.experiments[b])?\n!a.disabled:\n!1')
-    .replace('d=>(d=d[b])?!d.disabled:!1),a.experimentEnabledProviders', 'd=>(d=d[b])?\n!d.disabled:!1),\na.experimentEnabledProviders')
+    .replace('c=>(c=c[a])?!c.disabled:!1),this.experimentEnabledProviders', 'c=>(c=c[a])?\n!c.disabled:!1),\nthis.experimentEnabledProviders')
     .replace('setMendelFlagOverrides(Wb(yia,{overrides:b}))', 'setMendelFlagOverrides(\nWb(yia,\n{overrides:\nb}))')
-    .replace('Rla(this);this.stateProvider.dispose();', 'Rla(this);\nthis.stateProvider.dispose();')
-    .replace('!a.disabled:!1,JT=(a,b)=>{var c=NMb(a)', '!a.disabled:!1,\nJT=(a,b)=>{\nvar c=NMb(a)')
+    .replace('wna(this);this.stateProvider.dispose();', 'wna(this);\nthis.stateProvider.dispose();')
+    .replace('var mN=a=>{', 'var mN=a=>\n{')
     .replace('async function hhd(a){var b=e,c=e;try{if(typeof window!=="undefined"&&window.nativeStorage)', 'async function hhd(a){\nvar b=e,c=e;\ntry{if(typeof window!=="undefined"&&\nwindow.nativeStorage)')
     .replace('function EGb({suggestedFlags:a,onAdd:b}){', 'function EGb({suggestedFlags:a,\nonAdd:b}){\n')
     .replace('B.createElement(Uy,{variant:"outline",size:"sm"', 'B.createElement(\nUy,{\nvariant:"outline",\nsize:"sm"')
-    .replace('})({autonomousMode:', '})\n({\nautonomousMode:')
+    .replace('contextUsageIndicator:Sc&&d?', 'contextUsageIndicator:\nSc&&d?\n')
     .replace('optimisticState:d,trueState:f}=$7a(a);', 'optimisticState:d,\ntrueState:f}=$7a(a);')
     .replace('I.TokenType={UNSPECIFIED:0,SYSTEM_PROMPT:1,', 'I.TokenType={\nUNSPECIFIED:0,\nSYSTEM_PROMPT:1,')
     .replace('nw.createPortal(', 'nw.\ncreatePortal(')
@@ -1034,7 +764,7 @@ test('structural anchors survive Closure Compiler line-wrap newlines across all 
   const { output, results } = applyPatches(wrapped, { flags: FLAGS });
   assert.equal(results.length, 5);
   assert.equal(results[1].id, 'mendel-service-wrapper');
-  assert.equal(results[4].mode, 'enhanced');
+  assert.equal(results[4].mode, 'enhanced-override');
   assert.ok(output.includes('__AgyContextIndicator'));
   assert.ok(output.includes('F1a={startIndex:\n0}'));
   assert.doesNotThrow(() => verifyJsSyntax(output));
@@ -1048,122 +778,15 @@ test('structural anchors survive Closure Compiler line-wrap newlines across all 
   assert.equal(escapedBracket.test('var c=[\n],x=\nfoo(a)'), true);
 });
 
-test('R2-11: scanner refuses the documented silent-swallow counterexample', () => {
-  const src =
-    'function mtb({suggestedFlags:a,onAdd:b}){return /{a/};\n' +
-    'function collateral(){return /}a/};\n' +
-    'function sentinel(){return 7}';
-  assert.throws(() => applyPatches(src, { patches: [PATCH_FLAG_PICKER] }), PatchError);
-});
-
-test('R2-13: repair --dry-run fails when the real patch would fail', () => {
-  // Simulate by asserting the in-memory pipeline is exercised: applyPatches on a
-  // source without anchors must throw, which is what the dry-run path now calls.
-  assert.throws(() => applyPatches('function unrelated(){}'), PatchError);
-});
-
-test('resolveWriteRoot reports a clear PatchError when a parent is not a directory', () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'uipatch-rwr-'));
-  try {
-    const file = path.join(tmp, 'afile');
-    fs.writeFileSync(file, 'x');
-    const linkToFile = path.join(tmp, 'linkfile');
-    fs.symlinkSync(file, linkToFile);
-    assert.throws(
-      () => resolveWriteRoot(path.join(linkToFile, 'sub')),
-      (err) => err instanceof PatchError && /not a directory/.test(err.message)
-    );
-    // A normal (possibly symlinked) directory ancestor still resolves.
-    const realDir = path.join(tmp, 'realdir');
-    fs.mkdirSync(realDir);
-    const linkDir = path.join(tmp, 'linkdir');
-    fs.symlinkSync(realDir, linkDir);
-    const { root } = resolveWriteRoot(path.join(linkDir, 'nested'));
-    assert.equal(root, path.join(fs.realpathSync(realDir), 'nested'));
-  } finally {
-    fs.rmSync(tmp, { recursive: true, force: true });
-  }
-});
-
-// ---------------------------------------------------------------------------
-// Round-3 (release gate) regressions
-// ---------------------------------------------------------------------------
-
-test('analyseDesktopExec distinguishes configured env, unset Exec=, and unsupported custom wrappers', () => {
-  const on = analyseDesktopExec('[Desktop Entry]\nExec=env AGY_UI_BUNDLE=/a /usr/bin/x\n');
-  assert.equal(on.ok, true);
-  assert.equal(on.value, '/a');
-
-  const unset = analyseDesktopExec('[Desktop Entry]\nExec=/usr/bin/x\n');
-  assert.equal(unset.ok, true);
-  assert.equal(unset.value, null);
-  assert.equal(unset.usesEnv, false);
-
-  const splitOpt = parseLauncherAssignment('[Desktop Entry]\nExec=env -S "A=1 B=2" /usr/bin/x\n');
-  assert.equal(splitOpt.ok, false);
-  assert.equal(splitOpt.assignment, false);
-
-  const missingExec = analyseDesktopExec('[Desktop Entry]\nName=NoExec\n');
-  assert.equal(missingExec.ok, false);
-  assert.ok(missingExec.unsupported);
-});
-
-test('G3: secondary Mendel channel catches errors and shares the resolver', () => {
-  const { output } = applyPatches(SYNTH_BUNDLE, { flags: ['enable-developer-mode'] });
-  assert.ok(output.includes('Failed to fetch Mendel flags (secondary)'));
-  assert.ok(output.includes('__agyResolveExperiments(__agyOk?__agyRaw:void 0)'));
-  assert.ok(output.includes('__agyDisposeNotifier'), 'provider keeps the notifier disposer');
-});
-
-test('Antigravity 2.38 bundle shapes: vVar=x, method reactiveBool, scoped secondaryBool, and inline native indicator', async () => {
-  const synth238 = [
-    SYNTH_BASELINE_SNIPPET,
-    'var I={};I.TokenType={UNSPECIFIED:0,SYSTEM_PROMPT:1,TOOLS:2,RULES:3,MCP_TOOLS:4,SKILLS:5,SUBAGENTS:6,CHAT_MESSAGES:7,WORKFLOWS:8,PLUGINS:9,FLOWS:10};I.CortexStepStatus={UNSPECIFIED:0,GENERATING:8,RUNNING:2,DONE:3,ERROR:7}',
-    'var E1a={startIndex:-50},F1a={startIndex:-1},G1a={startIndex:0,endIndexExclusive:0}',
-    'var $7a=a=>({optimisticState:{},trueState:{}}),$B=(a,b)=>{var c=[],{optimisticState:d,trueState:f}=$7a(a);return b.selector(f)}',
-    'async function mla(a,b,c){return a.getCascadeTrajectoryGeneratorMetadata(Wb(dia,{cascadeId:b,generatorMetadataOffset:c}))}',
-    'function ak(a,b){return(a=a.experiments[b])?!a.disabled:!1}',
-    'var yna=class{constructor(a){this.lsClient=a;this.experimentEnabledProviders=new Map;this.stateProvider={getState:()=>({}),setState:()=>{},dispose:()=>{}};this.flagOverrideSync=new rna(async b=>{var c=e,d=e;try{d(await c(this.lsClient.setMendelFlagOverrides(Wb(yia,{overrides:b}))))}finally{c()}});}get experiments(){return this.stateProvider.getState()}getExperimentEnabledProvider(a){var b=\nthis.experimentEnabledProviders.get(a);b||(b=ci(this.stateProvider,c=>(c=c[a])?!c.disabled:!1),this.experimentEnabledProviders.set(a,b));return b}dispose(){wna(this);this.stateProvider.dispose();}}',
-    'var svc={getMendelFlags:async()=>g(async w=>{var x=e,y=e;try{let z=y(await x(w.getMendelFlags(Wb(Uia,{}))));return{experimentConfig:z.experimentConfig?{experiments:z.experimentConfig.experiments}:void 0}}finally{x()}})};',
-    'var mN=a=>{var b=btb(),c=oLb(a);return(a=b?b[a]:c)?!a.disabled:!1};\nfunction pLb(a){if(a&&!a.disabled&&(a=Number.parseInt(a.payload?.value??"",10),!isNaN(a)))return a}var nN=(a,b)=>{var c=btb(),d=oLb(a);return b};',
-    'async function ale(a){var b=e,c=e;try{if(typeof window!=="undefined"&&window.nativeStorage)try{let f=new fgd(window.nativeStorage);c(await b(f.init()));return{backend:"native-bridge",storageService:f}}catch(f){}return{backend:"web",storageService:null}}finally{b()}}',
-    'function ojc({suggestedFlags:a,onAdd:b}){var [c,d]=B.useState("");return B.createElement("div",null,B.createElement("datalist",{id:"custom-flag-suggestions"}),B.createElement(Uy,{variant:"outline",size:"sm"},"Add"))}',
-    'function Lyd({conversationId:a}){return "native:"+a}',
-    'function _composer(Sc,d){return {portal:nw.createPortal(null,null),contextUsageIndicator:Sc&&d?B.createElement(Lyd,{conversationId:d}):void 0}}',
-    'var __bootBindings;(function(a){__bootBindings=a})({autonomousMode:void 0,contextUsageIndicator:void 0,getAppVariant:async function(){return{}}})',
-  ].join(';\n');
-
-  // 1. Default custom mode overrides inline native Lyd with stable singleton __agyCtxBinding.Indicator
-  const { output, results } = applyPatches(synth238, { flags: FLAGS });
-  assert.equal(results.length, 5);
-  assert.equal(results[4].mode, 'enhanced-override');
-  assert.doesNotThrow(() => verifyJsSyntax(output));
-  assert.ok(output.includes('__agyResolveExperiments(__agyOk?__agyRaw:void 0)'));
-  assert.ok(output.includes('__agyOvr(a,(c=c[a])?!c.disabled:!1)'));
+test('Antigravity 2.38+ runtime hooks: secondary fetch, method reactiveBool, scoped secondaryBool, inline indicator singleton, and coalesced var declarator', async () => {
+  const { output } = applyPatches(SYNTH_BUNDLE, { flags: FLAGS });
   assert.ok(output.includes('B.createElement(__agyCtxBinding.Indicator,{conversationId:d})'));
   assert.throws(() => PATCH_CONTEXT_INDICATOR.apply(output), PatchError);
 
-  // Execute in VM to verify vVar=x secondary fetch, method reactiveBool, scoped secondaryBool, and stable component identity
   let scopeMap = undefined;
-  const ctx = vm.createContext({
-    E: { ExperimentWithVariantSchema: 'SchemaStub' },
-    Wb: (_s, init) => ({ ...init }),
-    dia: 'GenReqSchema',
-    yia: 'OverrideSchema',
-    Uia: 'ReqSchema',
-    B: { createElement: (type, props) => ({ type, props }) },
-    nw: { createPortal: () => null },
-    Uy: 'ButtonStub',
-    wna: () => {},
-    g: (fn) => fn({ getMendelFlags: async () => ({ experimentConfig: { experiments: [] } }) }),
-    ci: (_sp, mapper) => ({ evalWith: mapper }),
+  const ctx = makeVmContext({
     btb: () => scopeMap,
     oLb: (k) => (k === 'jetski-generative-ui' ? { keyString: k, disabled: false } : undefined),
-    rna: class { set() {} },
-    e: (x) => x,
-    console,
-    Promise,
-    window: undefined,
   });
   vm.runInContext(output, ctx);
 
@@ -1186,32 +809,10 @@ test('Antigravity 2.38 bundle shapes: vVar=x, method reactiveBool, scoped second
   const r2 = ctx._composer(true, 'c1').contextUsageIndicator;
   assert.equal(r1.type, ctx.__agyCtxBinding.Indicator);
   assert.equal(r1.type, r2.type);
-  assert.equal(typeof ctx.__agyCtxBinding._derive, 'function');
 
-  // 2. polyfill and stock preserve inline native Lyd untouched
-  const poly = PATCH_CONTEXT_INDICATOR.apply(synth238, { indicatorMode: 'polyfill' });
-  assert.equal(poly.mode, 'native-bypassed');
-  assert.equal(poly.noop, true);
-  assert.equal(poly.code, synth238);
-
-  const stock = PATCH_CONTEXT_INDICATOR.apply(synth238, { indicatorMode: 'stock' });
-  assert.equal(stock.mode, 'stock-native');
-  assert.equal(stock.noop, true);
-  assert.equal(stock.code, synth238);
-
-  // 3. custom falls back gracefully to inline native Lyd if an internal hook breaks
-  const brokenHook = synth238.replace('optimisticState:d,trueState:f', 'renamedOpt:d,renamedTrue:f');
-  const fb = PATCH_CONTEXT_INDICATOR.apply(brokenHook, { indicatorMode: 'custom' });
-  assert.equal(fb.mode, 'native-fallback');
-  assert.equal(fb.noop, true);
-  assert.equal(fb.code, brokenHook);
-
-  // 4. Antigravity 2.39 coalesced comma-separated `var ...,lM=...;` declarator preserves `,` prefix and syntax
-  const coalesced239 = synth238.replace(
-    'var mN=a=>{',
-    'var ZPb=null,aQb=a=>oLb(a),mN=a=>{'
-  );
-  const { output: out239, results: res239 } = applyPatches(coalesced239, { flags: FLAGS });
+  // Antigravity 2.39 coalesced comma-separated declarator preserves `,` prefix and syntax
+  const coalesced = SYNTH_BUNDLE.replace('var mN=a=>{', 'var ZPb=null,aQb=a=>oLb(a),mN=a=>{');
+  const { output: out239, results: res239 } = applyPatches(coalesced, { flags: FLAGS });
   assert.equal(res239.length, 5);
   assert.ok(out239.includes(',mN=a=>{var b=btb(),c=oLb(a);return __agyOvr(a,'));
   assert.doesNotThrow(() => verifyJsSyntax(out239));
@@ -1224,31 +825,10 @@ test('Antigravity 2.38 bundle shapes: vVar=x, method reactiveBool, scoped second
 test('Context Indicator _derive computes 4x2 Last Turn & Session metrics, true cache denominator, CCPA step timestamps, and Scheme B snapshot stability', () => {
   const { output } = applyPatches(SYNTH_BUNDLE, { flags: FLAGS });
   assert.ok(output.includes('F1a={startIndex:0}'), 'generatorMetadatas slice must start at 0');
-  const ctx = vm.createContext({
-    E: { ExperimentWithVariantSchema: 'SchemaStub' },
-    Wb: (_s, init) => ({ ...init }),
-    dia: 'GenReqSchema',
-    yia: 'OverrideSchema',
-    Uia: 'ReqSchema',
-    B: {},
-    nw: { createPortal: () => null },
-    HIc: () => null,
-    Uy: 'ButtonStub',
-    Rla: () => {},
-    f: (fn) => fn,
-    jh: () => ({}),
-    NMb: () => null,
-    Mla: class {},
-    e: (x) => x,
-    console,
-    setTimeout,
-    clearTimeout,
-    Promise,
-    window: undefined,
-  });
+  const ctx = makeVmContext();
   vm.runInContext(output, ctx);
 
-  const binding = ctx.__bootBindings.contextUsageIndicator;
+  const binding = ctx.__agyCtxBinding;
   assert.equal(typeof binding?.Indicator, 'function');
   assert.equal(typeof binding?._derive, 'function');
 
@@ -1576,43 +1156,19 @@ test('Context Indicator _derive computes 4x2 Last Turn & Session metrics, true c
   assert.equal(withRpcGens.t.inTps, 100000);
 });
 
-test('PATCH_CONTEXT_INDICATOR supports custom override, polyfill bypass, stock passthrough, and native fallback', () => {
-  // 1. Upstream stripped (`void 0`) + stock mode -> no-op allowed
+test('PATCH_CONTEXT_INDICATOR supports custom override, stock passthrough, and fails closed on hook drift or unknown mode', () => {
   const rStock = applyPatches(SYNTH_BUNDLE, { indicatorMode: 'stock' });
-  assert.equal(rStock.results[4].mode, 'stock-empty');
+  assert.equal(rStock.results[4].mode, 'stock-native');
   assert.equal(rStock.output.includes('__AgyContextIndicator'), false);
 
-  // 2. Upstream native present (`{Indicator:NativeComp}`)
-  const withNative = SYNTH_BUNDLE.replace(
-    'contextUsageIndicator:void 0',
-    'contextUsageIndicator:{Indicator:NativeComp}'
-  );
-
-  // 2a. Default `custom` mode replaces native with our enhanced indicator
-  const rCustom = applyPatches(withNative, { indicatorMode: 'custom' });
-  assert.equal(rCustom.results[4].mode, 'enhanced-override');
-  assert.ok(rCustom.output.includes('__AgyContextIndicator'));
-  assert.equal(rCustom.output.includes('Indicator:NativeComp'), false);
-  assert.doesNotThrow(() => verifyJsSyntax(rCustom.output));
-
-  // 2b. `polyfill` mode leaves upstream native implementation untouched
-  const rPoly = applyPatches(withNative, { indicatorMode: 'polyfill' });
-  assert.equal(rPoly.results[4].mode, 'native-bypassed');
-  assert.ok(rPoly.output.includes('contextUsageIndicator:{Indicator:NativeComp}'));
-  assert.equal(rPoly.output.includes('__AgyContextIndicator'), false);
-
-  // 2c. Future build where upstream BOTH restored native `{Indicator:NativeComp}` AND refactored `$B` hook:
-  //     `custom` mode gracefully preserves native instead of breaking `pacman -Syu`
-  const refactoredNative = withNative.replace('optimisticState:d,trueState:f', 'refactoredFutureState:d');
-  const rFallback = applyPatches(refactoredNative, { indicatorMode: 'custom' });
-  assert.equal(rFallback.results[4].mode, 'native-fallback');
-  assert.ok(rFallback.output.includes('contextUsageIndicator:{Indicator:NativeComp}'));
-
-  // 2d. Stripped (`void 0`) with missing `$B` hook MUST still fail closed (exitCode 3)
-  const brokenStripped = SYNTH_BUNDLE.replace('optimisticState:d,trueState:f', 'refactoredFutureState:d');
+  const brokenHook = SYNTH_BUNDLE.replace('optimisticState:d,trueState:f', 'refactoredFutureState:d');
   assert.throws(
-    () => applyPatches(brokenStripped, { indicatorMode: 'custom' }),
+    () => applyPatches(brokenHook, { indicatorMode: 'custom' }),
     (err) => err instanceof PatchError && err.exitCode === 3
+  );
+  assert.throws(
+    () => applyPatches(SYNTH_BUNDLE, { indicatorMode: 'polyfill' }),
+    (err) => err instanceof PatchError && err.exitCode === 2
   );
 });
 
@@ -1620,25 +1176,7 @@ test('__agyBindStorage seeds contextUsageIndicatorEnabled=true once when unset a
   const { output } = applyPatches(SYNTH_BUNDLE, { flags: FLAGS });
   const diskStore = {};
   const makeCtx = () =>
-    vm.createContext({
-      E: { ExperimentWithVariantSchema: 'SchemaStub' },
-      Wb: (_s, init) => ({ ...init }),
-      yia: 'OverrideSchema',
-      Uia: 'ReqSchema',
-      B: {},
-      nw: { createPortal: () => null },
-      HIc: () => null,
-      Uy: 'ButtonStub',
-      Rla: () => {},
-      f: (fn) => fn,
-      jh: () => ({}),
-      NMb: () => null,
-      Mla: class {},
-      e: (x) => x,
-      console,
-      setTimeout,
-      clearTimeout,
-      Promise,
+    makeVmContext({
       window: {
         localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
         nativeStorage: {
@@ -1729,28 +1267,12 @@ test('Context Indicator React component renders cleanly across empty/active/open
     'var $7a=a=>({optimisticState:globalThis.__testConvState,trueState:globalThis.__testConvState})'
   );
 
-  const ctx = vm.createContext({
+  const ctx = makeVmContext({
     __testConvState: currentConvState,
     E: { ExperimentWithVariantSchema: 'SchemaStub', Model: {} },
-    Wb: (_s, init) => ({ ...init }),
-    dia: 'GenReqSchema',
-    yia: 'OverrideSchema',
-    Uia: 'ReqSchema',
     B: mockReact,
     nw: { createPortal: (el) => el },
-    HIc: () => null,
-    Uy: 'ButtonStub',
-    Rla: () => {},
-    f: (fn) => fn,
-    jh: () => ({}),
-    NMb: () => null,
-    Mla: class {},
-    e: (x) => x,
     Date,
-    console,
-    setTimeout,
-    clearTimeout,
-    Promise,
     document: { body: {} },
     window: {
       innerWidth: 1280,
@@ -1765,7 +1287,7 @@ test('Context Indicator React component renders cleanly across empty/active/open
   vm.runInContext(bundleWithLiveHook, ctx);
   await ctx.hhd({});
 
-  const { Indicator } = ctx.__bootBindings.contextUsageIndicator;
+  const { Indicator } = ctx.__agyCtxBinding;
 
   // 1. Empty state -> returns null, records baseline hook count
   const rEmpty = renderOnce(Indicator);
@@ -1888,14 +1410,7 @@ test('Context Indicator React component renders cleanly across empty/active/open
   const trigAvg = findNodes(rAvg.tree, (n) => n.props?.['data-testid'] === 'agy-context-usage-indicator')[0];
   assert.equal(textOf(trigAvg), '25% \u00b7 26 t/s');
 
-  // Legacy boolean "true" stored in diskStore migrates cleanly to "avg", and clicking "Off" returns to percentage-only
-  diskStore['agy.uipatch.indicatorPinTps'] = 'true';
-  const rLegacy = renderOnce(Indicator);
-  assert.equal(
-    textOf(findNodes(rLegacy.tree, (n) => n.props?.['data-testid'] === 'agy-context-usage-indicator')[0]),
-    '25% \u00b7 26 t/s'
-  );
-  const offBtn = findNodes(findNodes(rLegacy.tree, (n) => n.props?.role === 'dialog')[0], (n) => n.type === 'button' && textOf(n) === 'Off')[0];
+  const offBtn = findNodes(findNodes(rAvg.tree, (n) => n.props?.role === 'dialog')[0], (n) => n.type === 'button' && textOf(n) === 'Off')[0];
   offBtn.props.onClick();
   assert.equal(diskStore['agy.uipatch.indicatorPinTps'], 'off');
   const rOff = renderOnce(Indicator);

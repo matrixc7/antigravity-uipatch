@@ -24,7 +24,7 @@
 
 > [!TIP]
 > **上下文用量与推理遥测指示器（`2.38` 起不再需要 `enable-context-usage-indicator`）**
-> 在 `antigravity 2.30`–`2.37` 外部发行版中，Google 将 `buildBindings.contextUsageIndicator`（连同 `codeSearch`、`enhancedFileViewer`）置为了 `void 0` 并剔除了原版实现。自 `2.38.0-1` 起，上游已内置基础版原生指示器组件（`Lyd`）并移除 `enable-context-usage-indicator` 门控（非企业账号默认开启，企业账号仍受 `userCohort: ["enterprise"]` 隐藏）。本工具在默认 `custom` 模式下于 `2.38+` 覆写内联原生渲染点、于 `2.31`–`2.37` 填充 `buildBindings` 插槽，持续提供 `__AgyContextIndicator` 的 `TokenType` 细分占比及 `Last Turn` / `Σ Session · N turns` 两组 `4×2` 遥测指标（若需改回 `2.38+` 原生圆环与配额浮层，可使用 `--indicator-mode polyfill` 或 `stock`）。其余两项（`enable-code-search-palette` 与 `enable-enhanced-file-viewer`）仍为空壳，开启不生效。
+> 自 `antigravity 2.38.0-1` 起，上游已内置基础版原生指示器组件（`Lyd`）并移除 `enable-context-usage-indicator` 门控（非企业账号默认开启，企业账号仍受 `userCohort: ["enterprise"]` 隐藏）。本工具在默认 `custom` 模式下覆写内联原生渲染点，持续提供 `__AgyContextIndicator` 的 `TokenType` 细分占比及 `Last Turn` / `Σ Session · N turns` 两组 `4×2` 遥测指标（若需改回原生圆环与配额浮层，可使用 `--indicator-mode stock`；`2.31`–`2.37` 请使用 `v2.38` 及更早历史 Tag）。其余两项（`enable-code-search-palette` 与 `enable-enhanced-file-viewer`）仍为空壳，开启不生效。
 
 #### 值得手动添加尝鲜的加分项（默认关闭）
 - **`enable-bottom-terminal-panel`**：允许在多标签右侧栏架构下将内置终端停靠在底部面板

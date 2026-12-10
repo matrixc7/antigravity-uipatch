@@ -88,14 +88,14 @@ Antigravity 桌面端并非单一进程，而是由职责分离的**三层结构
 - **关键工程加固（对用户可见的实际差异）**：
   1. **连续拨动与重置即时生效**：每次本地覆盖更新直接通过 `__agyRegisterNotifier()` 同步广播刷新，与后端 RPC 队列完全解耦，连续快速拨动开关或点击 `Reset overrides` 均零延迟响应；
   2. **零竞争复用宿主原生落盘队列**：直接挂载上游 `fgd(window.nativeStorage)` 的缓存与 `onDidChange` 事件流，不引入第二个竞争写进程；
-  3. **读取失败与晚挂载桥接可重试**：预热读取带 `2000ms` 超时保护与 `8000ms` 桥接就绪宽限期，临时异常不会永久缓存，后续拉取可自动恢复；
+  3. **读取失败可重试**：预热读取带 `2000ms` 超时保护，临时异常不会永久缓存，后续拉取可自动恢复；
   4. **区分网络抖动与空表切换**：已获取 Google OAuth 实时实验表后，网络异常保留 last-known-good；而服务端明确返回空表（如切回网关模式）则立即清空旧缓存并启用静态基线。
 
 ---
 
 ## 2. 上下文容量与推理遥测面板（`Context & Inference Indicator`）读数指南与设计解惑
 
-在 `antigravity 2.30`–`2.37` 外部发行版中，Google 将入口插槽 `buildBindings.contextUsageIndicator` 置为了 `void 0` 并剔除了原版组件代码；自 `2.38.0-1` 起，上游内置了基础版原生组件（展示圆环百分比、基础两段占用条，以及非企业账号 `showModelUsage` 下的配额区块）并移除了 `enable-context-usage-indicator` 门控。本工具在默认 `custom` 模式下挂载增强指示器组件 `__AgyContextIndicator`（`2.31`–`2.37` 写入 `buildBindings` 插槽，`2.38+` 覆写内联原生渲染点，注意会替换原生浮层中的配额区块），在输入框右下角提供上下文占用圆环与推理速率展示；若希望保留 `2.38+` 原生指示器，可在安装或同步时传入 `--indicator-mode polyfill` 或 `--indicator-mode stock`。
+自 `antigravity 2.38.0-1` 起，上游内置了基础版原生组件（展示圆环百分比、基础两段占用条，以及非企业账号 `showModelUsage` 下的配额区块）并移除了 `enable-context-usage-indicator` 门控。本工具在默认 `custom` 模式下覆写内联原生渲染点并挂载增强指示器组件 `__AgyContextIndicator`（会替换原生浮层中的配额区块），在输入框右下角提供上下文占用圆环与推理速率展示；若希望保留原生指示器，可在安装或同步时传入 `--indicator-mode stock`。
 
 ### 2.1 面板结构一览与二维正交矩阵设计
 

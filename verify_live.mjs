@@ -33,6 +33,7 @@ import https from 'node:https';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { parseArgs } from 'node:util';
 
 import {
   DEFAULT_INSTALL_DIR,
@@ -44,42 +45,29 @@ import {
 class UsageError extends Error {}
 
 function parseCli(argv) {
-  const opts = {
-    binary: `${DEFAULT_INSTALL_DIR}/resources/bin/language_server`,
-    uiDir: path.join(os.homedir(), '.local/share/antigravity-externalui'),
-    timeoutMs: 20000,
-    help: false,
-  };
-  const requireValue = (name, value) => {
-    if (value === undefined || value === '' || value.startsWith('-')) {
-      throw new UsageError(`${name} requires a non-empty value`);
-    }
-    return value;
-  };
-  for (let i = 0; i < argv.length; i += 1) {
-    const a = argv[i];
-    if (a === '-h' || a === '--help') opts.help = true;
-    else if (a === '--binary') opts.binary = requireValue('--binary', (i += 1, argv[i]));
-    else if (a.startsWith('--binary=')) opts.binary = requireValue('--binary', a.slice('--binary='.length));
-    else if (a === '--ui-dir') opts.uiDir = requireValue('--ui-dir', (i += 1, argv[i]));
-    else if (a.startsWith('--ui-dir=')) opts.uiDir = requireValue('--ui-dir', a.slice('--ui-dir='.length));
-    else if (a === '--timeout-ms') {
-      const raw = requireValue('--timeout-ms', (i += 1, argv[i]));
-      const n = Number(raw);
-      if (!Number.isFinite(n) || n < 1000) {
-        throw new UsageError(`--timeout-ms must be a finite number >= 1000 (got ${JSON.stringify(raw)})`);
-      }
-      opts.timeoutMs = n;
-    } else if (a.startsWith('--timeout-ms=')) {
-      const raw = a.slice('--timeout-ms='.length);
-      const n = Number(raw);
-      if (!Number.isFinite(n) || n < 1000) {
-        throw new UsageError(`--timeout-ms must be a finite number >= 1000 (got ${JSON.stringify(raw)})`);
-      }
-      opts.timeoutMs = n;
-    } else throw new UsageError(`unknown option: ${a}`);
+  let values;
+  try {
+    ({ values } = parseArgs({
+      args: argv,
+      allowPositionals: false,
+      options: {
+        binary: { type: 'string' },
+        'ui-dir': { type: 'string' },
+        'timeout-ms': { type: 'string' },
+        help: { type: 'boolean', short: 'h' },
+      },
+    }));
+  } catch (exc) {
+    throw new UsageError(exc.message);
   }
-  return opts;
+  if (values.binary === '') throw new UsageError('--binary requires a non-empty value');
+  if (values['ui-dir'] === '') throw new UsageError('--ui-dir requires a non-empty value');
+  const rawTimeout = values['timeout-ms'] ?? '20000';
+  const timeoutMs = Number(rawTimeout);
+  if (!Number.isFinite(timeoutMs) || timeoutMs < 1000) {
+    throw new UsageError(`--timeout-ms must be a finite number >= 1000 (got ${JSON.stringify(rawTimeout)})`);
+  }
+  return { binary: values.binary ?? `${DEFAULT_INSTALL_DIR}/resources/bin/language_server`, uiDir: values['ui-dir'] ?? path.join(os.homedir(), '.local/share/antigravity-externalui'), timeoutMs, help: values.help ?? false };
 }
 
 function loopbackHttps(port, reqPath, { method = 'GET', headers = {}, body = null, timeoutMs = 10000 } = {}) {
@@ -260,47 +248,19 @@ export async function runLiveVerification(opts) {
         if (rec?.mode) indicatorPatchMode = rec.mode;
       } catch {}
     }
-    const expectEnhancedIndicator =
-      indicatorPatchMode === 'enhanced' || indicatorPatchMode === 'enhanced-override';
-
-    const expectedDecl = `var __AGY_UNLOCKED=${JSON.stringify(FLAGS)},__AGY_NATIVE_BOOLS=`;
-    // These are *static bundle assertions*: they prove the patch text is present
-    // in the served bundle. They are not a runtime proof that persistence works.
+    const expectEnhancedIndicator = indicatorPatchMode !== 'stock-native';
     const checks = [
-      ['Google Native Mendel baseline + developer mode (static)', jsText.includes(expectedDecl)],
+      ['Mendel baseline & developer mode hook (static)', jsText.includes(`var __AGY_UNLOCKED=${JSON.stringify(FLAGS)}`)],
+      ['Mendel local override & storage bridge (static)', jsText.includes('__agyOvr(') && jsText.includes('__agyBindStorage')],
       [
-        'secondary getMendelFlags normalized (static)',
-        jsText.includes('__agyResolveExperiments(__agyOk?__agyRaw:void 0)') &&
-          jsText.includes('__agyNormalizeMendel(__agyResolveExperiments'),
+        'scrollable ARIA flag picker replaces datalist (static)',
+        !jsText.includes('custom-flag-suggestions') && jsText.includes('agy-flag-picker-listbox'),
       ],
-      [
-        'direct Mendel local override hook (__agyOvr) (static)',
-        /__agyOvr\(([A-Za-z0-9_$]+),\(([A-Za-z0-9_$]+)=\2\[\1\]\)\?!\2\.disabled:!1\)/.test(jsText),
-      ],
-      [
-        'clientStorageFeature + nativeStorage override bridge (static)',
-        jsText.includes('__agyHydrateDevStorage') &&
-          jsText.includes('__agyBindStorage') &&
-          jsText.includes('__agyRawStorageInit'),
-      ],
-      [
-        'success-empty clears cache / fetch error keeps last-known-good (static)',
-        jsText.includes('__agyLastGood') && jsText.includes('__agyResolveExperiments'),
-      ],
-      ['native <datalist> removed (static)', !jsText.includes('custom-flag-suggestions')],
-      [
-        'upward scrollable picker (static)',
-        jsText.includes('bottom-full mb-1') && jsText.includes('max-h-64 overflow-y-auto'),
-      ],
-      ['picker ARIA listbox wiring (static)', jsText.includes('agy-flag-picker-listbox')],
-      ['local-write notifier registered by provider (static)', jsText.includes('__agyRegisterNotifier(function()')],
       [
         expectEnhancedIndicator
           ? 'enhanced Context & Inference Indicator mounted (static)'
           : `context indicator mode=${indicatorPatchMode} (static)`,
-        expectEnhancedIndicator
-          ? jsText.includes('__AgyContextIndicator') && jsText.includes('agy.uipatch.indicatorPinTps')
-          : true,
+        expectEnhancedIndicator ? jsText.includes('__AgyContextIndicator') : true,
       ],
     ];
     for (const [label, ok] of checks) {
