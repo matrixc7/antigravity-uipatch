@@ -617,6 +617,28 @@ test('structural anchors survive identifier re-minification, line wraps, and coa
   assert.equal(flexRe(String.raw`var\s+c = \[ \] , x = [A-Za-z0-9_$]+ \( a \)`).test('var c=[\n],x=\nfoo(a)'), true);
 });
 
+test('structural anchors preserve provider hook adapters and context-scoped secondary readers', () => {
+  const latest = SYNTH_BUNDLE
+    .replace(
+      'var yna=class{constructor(a){this.lsClient=a;this.experimentEnabledProviders=new Map;this.stateProvider={getState:()=>({}),setState:()=>{},dispose:()=>{}};this.flagOverrideSync=new rna(async b=>{var c=e,d=e;try{d(await c(this.lsClient.setMendelFlagOverrides(Wb(yia,{overrides:b}))))}finally{c()}});}',
+      'var yna=class{constructor(a,b){this.lsClient=a;this.experimentEnabledProviders=new Map;this.stateProvider={getState:()=>({}),setState:()=>{},dispose:()=>{}};this.flagOverrideSync=new rna(async c=>{var d=e,f=e;try{f(await d(this.lsClient.setMendelFlagOverrides(Wb(yia,{overrides:c}))))}finally{d()}},b?.onFlagOverridesApplied);}'
+    )
+    .replace(
+      'var mN=a=>{var b=btb(),c=oLb(a);return(a=b?b[a]:c)?!a.disabled:!1};\nfunction pLb(a){if(a&&!a.disabled&&(a=Number.parseInt(a.payload?.value??"",10),!isNaN(a)))return a}var nN=(a,b)=>{var c=btb(),d=oLb(a);return b};',
+      'var DO=a=>{var b=(0,H.useContext)(oI)?.scope?.experiments,c=(b?void 0:N3b())?.getExperimentEnabledProvider(a);c=O3b(c)??!1;return b?(a=b[a])?!a.disabled:!1:c},EO=(a,b)=>{var c=(0,H.useContext)(oI)?.scope?.experiments,d=(c?void 0:N3b())?.getExperimentProvider(a);d=O3b(d);a:{if((a=c?c[a]:d)&&!a.disabled&&(a=Number.parseInt(a.payload?.value??"",10),!isNaN(a)))break a;a=void 0}return a??b};'
+    )
+    .replace(
+      'async function hhd(a){var b=e,c=e;try{if(typeof window!=="undefined"&&window.nativeStorage)try{let f=new fgd(window.nativeStorage);c(await b(f.init()));return{backend:"native-bridge",storageService:f}}catch(f){}return{backend:"web",storageService:null}}finally{b()}}',
+      'async function k3e(a,b){var c=e,d=e;try{if(typeof window!=="undefined"&&window.nativeStorage)try{let f=new fgd(window.nativeStorage);d(await c(f.init()));return{backend:"native-bridge",storageService:f}}catch(f){}return{backend:"web",storageService:null}}finally{c()}}'
+    );
+  const { output, results } = applyPatches(latest, { flags: FLAGS });
+  assert.equal(results.length, 5);
+  assert.ok(output.includes(',b?.onFlagOverridesApplied);'));
+  assert.ok(output.includes('return __agy.ovr(a,b?(a=b[a])?!a.disabled:!1:c)'));
+  assert.ok(output.includes('async function k3e(a,b){return __agy.bindStorage(await __agyRawStorageInit(a,b))}async function __agyRawStorageInit(a,b){'));
+  assert.doesNotThrow(() => verifyJsSyntax(output));
+});
+
 test('serialized bundle runs end-to-end inside V8 vm with live overrides, storage bridge, and stable indicator identity', async () => {
   const { output } = applyPatches(SYNTH_BUNDLE, { flags: FLAGS });
   assert.throws(() => PATCH_CONTEXT_INDICATOR.apply(output), PatchError);

@@ -8,14 +8,14 @@
  *   1. `FeatureManagerV2` `customFlag` gates (literal + parameter-passed) and
  *      direct `customFlags.includes(...)` checks, mapped to gated feature keys.
  *   2. Direct `MendelExperimentProvider` & secondary Mendel readers (resolved
- *      dynamically by structural signature; 2.31 symbols shown as examples):
- *      - `Ii(provider, flag)`     : reactive boolean providers (default false upstream)
- *      - `CKc(flag)`              : `Ii` reactive boolean hook wrapper
- *      - `Hi(provider, flag)`     : synchronous boolean checks
- *      - `IT(flag)`               : secondary `getMendelFlags` boolean hook
- *      - `JT(flag, defaultInt)`   : secondary `getMendelFlags` integer payload hook
- *      - `Ji(flag)`               : string payload providers
- *      - `.experiments["..."]`    : raw experiment map lookups
+ *      dynamically by structural signature; current 2.42 symbols shown as examples,
+ *      with 2.39 legacy signatures still recognized):
+ *      - `getExperimentEnabledProvider(flag)` : reactive boolean providers
+ *      - `Qj(provider, flag)`                  : synchronous boolean checks
+ *      - `DO(flag)`                            : scoped React Context secondary boolean hook
+ *      - `EO(flag, defaultInt)`                : scoped React Context secondary integer hook
+ *      - `Sj(flag)`                            : string payload providers
+ *      - `.experiments["..."]`                 : raw experiment map lookups
  *
  * Usage:
  *   node tools/inspect_flags.mjs [--binary <path>] [--filter <substr>] [--json]
@@ -26,7 +26,10 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
 import { findWebBundleZip, readZipEntry } from '../lib/archive.mjs';
-import { DEFAULT_INSTALL_DIR, SCOPED_SEC_PAIR_RE, SYNC_BOOL_RE, flexRe } from '../lib/flags.mjs';
+import {
+  DEFAULT_INSTALL_DIR, SCOPED_SEC_CONTEXT_BOOL_RE, SCOPED_SEC_CONTEXT_INT_RE,
+  SCOPED_SEC_PAIR_RE, SYNC_BOOL_RE, flexRe,
+} from '../lib/flags.mjs';
 
 const DEFAULT_BINARY = `${DEFAULT_INSTALL_DIR}/resources/bin/language_server`;
 
@@ -100,8 +103,10 @@ export function parseFrontendFlags(js) {
       ).exec(js)?.[1] ?? null)
     : null;
   const scopedSecMatch = SCOPED_SEC_PAIR_RE.exec(js);
-  const secBoolSym = scopedSecMatch?.[2] ?? null;
-  const secIntSym = scopedSecMatch?.[9] ?? null;
+  const scopedCtxBool = SCOPED_SEC_CONTEXT_BOOL_RE.exec(js);
+  const scopedCtxInt = SCOPED_SEC_CONTEXT_INT_RE.exec(js);
+  const secBoolSym = scopedSecMatch?.[2] ?? scopedCtxBool?.[2] ?? null;
+  const secIntSym = scopedSecMatch?.[9] ?? scopedCtxInt?.[1] ?? null;
 
   const mendel = [];
   const seenMendel = new Set();

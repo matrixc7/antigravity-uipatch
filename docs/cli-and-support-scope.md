@@ -107,7 +107,7 @@ node antigravity_uipatch.mjs verify
 
 ### 2.2 内嵌实验开关全景静态扫描（`tools/inspect_flags.mjs`）
 
-无需解压落盘，直接从 `language_server` 内存提取 `main.js`、经 `flexRe()` 自动解析 `2.38+` 压缩后的读取器符号（原型方法、作用域 Hook、`$` 前缀符号及 `2.39+` 逗号合并声明），列出本机客户端的全部 `customFlag` 门控关系与直读 / 次级 Mendel 调用点（以 `2.39.0-1` 为例：共 **121 个 `customFlag`** 与 **33 处直读 / 次级 Mendel 字面量调用点，按 `reader+key` 去重后为 29 组、覆盖 27 个唯一实验键**；耗时约 `0.1s`）：
+无需解压落盘，直接从 `language_server` 内存提取 `main.js`、经 `flexRe()` 自动解析 `2.38+` 压缩后的读取器符号（原型方法、作用域 Hook、`$` 前缀符号、`2.39+` 逗号合并声明及 `2.42+` React Context 作用域 / provider Hook 适配器），列出本机客户端的全部 `customFlag` 门控关系与直读 / 次级 Mendel 调用点（以 `2.42.0-1` 为例：共 **148 个 `customFlag`** 与 **33 组直读 / 次级 Mendel 字面量读取点（覆盖 31 个唯一实验键）**；耗时约 `0.1s`）：
 
 ```bash
 node tools/inspect_flags.mjs
@@ -164,14 +164,14 @@ node --test tests/
 | 项目 | 状态 |
 |---|---|
 | 平台 | Linux x86-64（已实测验证） |
-| Antigravity | 当前 `main` 主线适用 `>= 2.39`（已实测 `2.39.0-1` / `CL 1038497264`，静态开关基线已对齐该版本；`2.38` 完整开关表与 `2.31`–`2.37` 兼容分支请切换仓库历史 Tag `v2.38` / `v2.37` / `v2.35` / `v2.31`，实际兼容性以只读 `self-test` 为准） |
+| Antigravity | 当前 `main` 主线适用 `>= 2.39`（已实测 `2.39.0-1` / `CL 1038497264` 与 `2.42.0-1` / `CL 1047352452`，静态开关基线已对齐并经 `2.42` 复核；`v2.41` Tag 对应 `2.39`–`2.41.2`，`v2.38` 完整开关表与 `2.31`–`2.37` 兼容分支请切换仓库历史 Tag `v2.38` / `v2.37` / `v2.35` / `v2.31`，实际兼容性以只读 `self-test` 为准） |
 | Node.js | `>= 18.3`（仅使用内置标准库 API，含 `node:util` 的 `parseArgs`；无内置 `zlib.crc32` 时由 22 行 `CRC32_TABLE` 回退） |
 | 运行依赖 | 仅 Node.js 标准库，无第三方 npm 依赖 |
 
 ### 4.2 补丁对象与前端结构
 
 - 仅替换 ASAR 中的固定普通打包条目 `dist/languageServer.js`；绝不修改 `language_server` 二进制。
-- 5 处前端补丁面向 `>= 2.39` 的已验证结构签名（自动捕获 Closure Compiler 重命名的标识符与 `$` 前缀符号，并容忍词法边界换行）。若上游改动目标结构导致匹配数不为 `1`，工具以退出码 `3` fail-closed 中止（`--indicator-mode stock` 可跳过指示器覆写，不再提供 `polyfill` 或静默 `native-fallback`）。
+- 5 处前端补丁面向 `>= 2.39` 的已验证结构签名（自动捕获 Closure Compiler 重命名的标识符与 `$` 前缀符号，并容忍词法边界换行；`2.42+` 额外兼容 `flagOverrideSync` 构造器第二参数、React Context 作用域次级读取器与 `clientStorageFeature` 双参数初始化签名）。若上游改动目标结构导致匹配数不为 `1`，工具以退出码 `3` fail-closed 中止（`--indicator-mode stock` 可跳过指示器覆写，不再提供 `polyfill` 或静默 `native-fallback`）。
 - 底部开关选择器组件通过跳过引号与转义的括号匹配配合嵌套函数声明检查定位函数体边界，并由后续 V8 `vm.Script` 语法校验兜底。
 
 ### 4.3 ASAR / ZIP 格式范围
@@ -197,7 +197,7 @@ node --test tests/
 ### 4.7 账号与实验表解析语义
 
   - **服务端成功返回非空数组**：更新缓存并原样保留线上实验表，仅确保 `enable-developer-mode` 开启；
-  - **服务端成功返回空数组 `[]`**（含网关模式常见响应 `{"experimentConfig":{}}`）：视为服务端撤回实验表，清空缓存并采用按 `2.39` 裁剪后的静态观测基线（`26` 布尔 + `7` 字符串）；若外层 `experimentConfig` 缺失，按未知/异常响应保留上一次缓存；
+  - **服务端成功返回空数组 `[]`**（含网关模式常见响应 `{"experimentConfig":{}}`）：视为服务端撤回实验表，清空缓存并采用按 `2.39` 裁剪并经 `2.42` 复核的静态观测基线（`26` 布尔 + `7` 字符串）；若外层 `experimentConfig` 缺失，按未知/异常响应保留上一次缓存；
   - **RPC 请求抛出异常**：两条通道均捕获异常并回退至上一次成功的实时表（从未成功拉取过时回退静态基线）。
 
 ### 4.8 退出码契约

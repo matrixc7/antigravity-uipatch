@@ -71,7 +71,7 @@ Antigravity 桌面端并非单一进程，而是由职责分离的**三层结构
 
 `main.js` 中包含大量仅适用于 Google 内部环境（CitC / Cider / ABFS）或裁剪界面的开关（如 `project-4k` 会隐藏开发者工具），绝不能盲目全开。本工具采取最稳健的分层设计：
 
-1. **企业网关模式（`GetMendelFlags` 为空 `{}`）**：主通道与次级通道识别出服务端空表后，清空旧缓存并回退注入按 `2.39` 实测裁剪后的 **Google 原生账号线上开启基线**（`26` 项仍在引用的前端布尔开关 + `7` 项参数配置）以及 **`enable-developer-mode`**；
+1. **企业网关模式（`GetMendelFlags` 为空 `{}`）**：主通道与次级通道识别出服务端空表后，清空旧缓存并回退注入按 `2.39` 实测裁剪并经 `2.42` 复核后的 **Google 原生账号线上开启基线**（`26` 项仍在引用的前端布尔开关 + `7` 项参数配置）以及 **`enable-developer-mode`**；
 2. **Google 原生账号模式（`GetMendelFlags` 非空）**：原样保留云端实时下发的完整实验表（历史快照共 384 项），仅额外确保 `enable-developer-mode` 开启；若运行期间偶遇单次网络抖动导致拉取抛错，两条通道均保留上一次成功的实时表（last-known-good）；
 3. **双向覆盖与实时响应**：在 `Settings -> Developer -> Custom Flags` 面板中，所有原生基线开启项初始均为默认开启态（`0 overrides`）。你可以随时手动**关掉**某项默认开关（标记 `forced off`，直读布尔通道同样实时生效），或通过底部向上展开的可滚动下拉框**添加**额外实验项（标记 `forced on`），点击 `Reset overrides` 即可随时一键回到纯净的 Google 原生基线。
 
@@ -84,7 +84,7 @@ Antigravity 桌面端并非单一进程，而是由职责分离的**三层结构
 - **原版两处断点**：
   1. Electron 主进程拉起 `language_server` 时传入 `--https_server_port 0`，每次随机分配新端口（如 `https://127.0.0.1:41823` → `https://127.0.0.1:35910`），使同源 `window.localStorage` 每次重启清空。`2.31` 起上游虽引入 `clientStorageFeature`（底层调用 `window.nativeStorage` 读写 `~/.config/Antigravity/app_storage.json`）保存常规 `customFlag`，但直读与次级通道仍未打通；
   2. `Extensions` 菜单（`enable-ui-sidecars`）、浏览器子代理（`enable-browser-subagent-v2`）等 20 余项直读开关在原版中依赖后端 `SetMendelFlagOverrides` RPC 更新状态，而在公开构建下固定返回 `permission_denied`。
-- **本工具全通道闭环**：在 `Ola()` 拉取实验表前先通过 `__agyHydrateDevStorage()` 从 `window.nativeStorage` 预热磁盘覆盖表，随后通过跳板绑定 `clientStorageFeature`（`hhd()`）的 `storageService` 与 `flagOverrideSync`，使 `~/.config/Antigravity/app_storage.json`（Pacman 升级或重装 `/opt/Antigravity` 绝不会触碰该目录）中的覆盖项同时作用于全部三条数据轨道。
+- **本工具全通道闭环**：在主 Mendel 拉取入口（`2.39` 为 `Ola()`，`2.42` 为 `ppa()`）前先通过 `__agyHydrateDevStorage()` 从 `window.nativeStorage` 预热磁盘覆盖表，随后通过跳板绑定 `clientStorageFeature`（`2.39` 为 `hhd()`，`2.42` 为 `k3e(a,b)`）的 `storageService` 与 `flagOverrideSync`，使 `~/.config/Antigravity/app_storage.json`（Pacman 升级或重装 `/opt/Antigravity` 绝不会触碰该目录）中的覆盖项同时作用于全部三条数据轨道。
 - **关键工程加固（对用户可见的实际差异）**：
   1. **连续拨动与重置即时生效**：每次本地覆盖更新直接通过 `__agyRegisterNotifier()` 同步广播刷新，与后端 RPC 队列完全解耦，连续快速拨动开关或点击 `Reset overrides` 均零延迟响应；
   2. **零竞争复用宿主原生落盘队列**：直接挂载上游 `fgd(window.nativeStorage)` 的缓存与 `onDidChange` 事件流，不引入第二个竞争写进程；
