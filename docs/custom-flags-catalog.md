@@ -1,10 +1,10 @@
 # 技术参考：Antigravity 桌面端实验特性开关全景目录（含 Google 原生账号实测状态、网关默认基线与微调建议）
 
 > **数据来源与对应版本**：
-> 1. **前端门控静态全量提取**：由 [`tools/inspect_flags.mjs`](../tools/inspect_flags.mjs) 从 `antigravity 2.42.0-1`（`Built at CL: 1047352452`）内嵌 Web UI（`main.js`）只读提取，共识别出 **33 组直读 / 次级 Mendel 字面量读取点（覆盖 31 个唯一实验键）** 与 **148 个 `FeatureManagerV2` `customFlag` 门控开关**。历史版本的开关目录可在仓库对应 Tag（如 `v2.29`、`v2.31`、`v2.31-ctxui`、`v2.35`、`v2.37`、`v2.38`、`v2.41`）中查阅。
-> 2. **Google OAuth 原生账号线上实测快照**：基线状态采集自隔离 Google 原生账号线上 `GetMendelFlags` 响应快照（共下发 **384** 项实验配置，原含 `41` 项前端布尔开关与 `7` 项字符串/整数载荷）。当前 `main` 已剔除在 `2.39.0-1` 中不再被引用的 `15` 项旧布尔键与 `enable-context-usage-indicator`，并在 `2.42.0-1` 复核确认保留的 **`26` 项布尔基线**与 **`7` 项字符串/整数载荷基线**仍全部被引用（`2.38` 完整基线归档于 `v2.38` Tag）；后续版本新引入且未重新采集线上 OAuth 快照的开关在表中单独标为 `🆕 2.31+ 新增`、`🆕 2.35 新增`、`🆕 2.36+ 新增`、`🆕 2.38 新增`、`🆕 2.39 新增` 或 `🆕 2.42 新增`。
+> 1. **前端门控静态全量提取**：由 [`tools/inspect_flags.mjs`](../tools/inspect_flags.mjs) 从 `antigravity 2.42.0-1`（`Built at CL: 1047352452`）内嵌 Web UI（`main.js`）只读提取，共识别出 **33 组直读 / 次级 Mendel 字面量读取点（覆盖 31 个唯一实验键）** 与 **148 个 `FeatureManagerV2` `customFlag` 门控开关**（`main` 在 `2.43.0-1` / `CL 1051015951` 复核为 **41 组直读 / 次级 Mendel 字面量读取点，覆盖 37 个唯一实验键** 与 **157 个 `customFlag`**；下表保留 `2.42` 快照的逐项说明）。历史版本的开关目录可在仓库对应 Tag（如 `v2.29`、`v2.31`、`v2.31-ctxui`、`v2.35`、`v2.37`、`v2.38`、`v2.41`）中查阅。
+> 2. **Google OAuth 原生账号线上实测快照**：基线状态采集自隔离 Google 原生账号线上 `GetMendelFlags` 响应快照（共下发 **384** 项实验配置，原含 `41` 项前端布尔开关与 `7` 项字符串/整数载荷）。当前 `main` 已剔除在 `2.39.0-1` 中不再被引用的 `15` 项旧布尔键与 `enable-context-usage-indicator`，并在 `2.42.0-1` / `2.43.0-1` 复核确认保留的 **`26` 项布尔基线**与 **`7` 项字符串/整数载荷基线**仍全部被引用（`2.38` 完整基线归档于 `v2.38` Tag）；后续版本新引入且未重新采集线上 OAuth 快照的开关在表中单独标为 `🆕 2.31+ 新增`、`🆕 2.35 新增`、`🆕 2.36+ 新增`、`🆕 2.38 新增`、`🆕 2.39 新增` 或 `🆕 2.42 新增`。
 > 3. **`antigravity-uipatch` 默认基线与持久化策略**（详见 `lib/runtime-mendel.mjs`）：
->    - **企业网关 / 离线模式（`GetMendelFlags` 返回空表 `{}`）**：主/次双通道清空旧缓存并默认注入按 `2.39` 裁剪并经 `2.42` 复核后的 Google 原生账号开启基线（`26` 项布尔开关 + `7` 项参数配置）及 **`enable-developer-mode`**（在 `2.42.0-1` 的 `148` 项 `customFlag` 中合计 **`21` 项默认开启**，初始面板显示 `0 overrides`）；
+>    - **企业网关 / 离线模式（`GetMendelFlags` 返回空表 `{}`）**：主/次双通道清空旧缓存并默认注入按 `2.39` 裁剪并经 `2.42` / `2.43` 复核后的 Google 原生账号开启基线（`26` 项布尔开关 + `7` 项参数配置）及 **`enable-developer-mode`**（在 `2.42.0-1` 的 `148` 项 `customFlag` 中合计 **`21` 项默认开启**，初始面板显示 `0 overrides`）；
 >    - **Google OAuth 原生账号模式（`GetMendelFlags` 非空）**：原样保留云端实时下发的完整实验表，仅额外开启 **`enable-developer-mode`**（单次拉取异常时自动保留 last-known-good）；
 >    - **跨随机端口与重装软件包持久化**：所有在 `Settings -> Developer` 中的手动增减均经 `clientStorageFeature`（底层 `window.nativeStorage`）落盘至 `~/.config/Antigravity/app_storage.json`，并通过本工具绑定同步至全部直读与次级通道。
 
@@ -41,15 +41,15 @@
 
 ---
 
-## 2. 直读 `MendelExperimentProvider` 与次级通道开关（31 个字面量键 / 33 组 `reader+key`）
+## 2. 直读 `MendelExperimentProvider` 与次级通道开关（`2.42` 快照 31 个字面量键 / 33 组 `reader+key`；`2.43` 扫描为 37 个唯一键 / 41 组）
 
-除 `FeatureManagerV2` 的 `customFlag` 体系外，前端还通过原型方法 `getExperimentEnabledProvider()`、`Qj()`（同步布尔）、`DO()`（React Context 次级布尔）、`EO()`（React Context 次级整数）、`Sj()`（字符串载荷）与 `experiments[]` 直接读取 `GetMendelFlags` 返回结果（其中 `enable-developer-mode` 同时被 `getExperimentEnabledProvider` 与 `Qj` 读取，`max-media-attachments` 同时被 `EO` 与 `experiments[]` 读取，合计 33 组 `reader+key` 组合、覆盖 31 个唯一字面量实验键；`2.39` 旧符号 `$vc` / `ik` / `lM` / `mM` / `jk` 仍由 `tools/inspect_flags.mjs` 兼容识别）。
+除 `FeatureManagerV2` 的 `customFlag` 体系外，前端还通过原型方法 `getExperimentEnabledProvider()`、`getExperimentEnabled()`（`2.43+` 同步布尔；`2.42` 为 `Qj()`）、`oP()` / `DO()`（React Context 次级布尔）、`pP()` / `EO()`（React Context 次级整数）、`Mj()` / `Sj()`（字符串载荷）与 `experiments[]` 直接读取 `GetMendelFlags` 返回结果（其中 `enable-developer-mode` 同时被 `getExperimentEnabledProvider` 与 `getExperimentEnabled` 读取，`max-media-attachments` 同时被 `pP` 与 `experiments[]` 读取；`2.43` 快照合计 41 组 `reader+key` 组合、覆盖 37 个唯一字面量实验键；`2.39` 旧符号 `$vc` / `ik` / `lM` / `mM` / `jk` 仍由 `tools/inspect_flags.mjs` 兼容识别）。
 
-本工具在网关模式下已将其中 **全部 Google 原生开启项 1:1 注入基线**，且所有布尔读取器（`getExperimentEnabledProvider` / `Qj` / `DO`；`2.39` 旧符号 `$vc` / `ik` / `lM`）均已接入 `__agyOvr()`，支持通过 `Custom Flags` 面板及 `app_storage.json` 实时双向覆盖：
+本工具在网关模式下已将其中 **全部 Google 原生开启项 1:1 注入基线**，且所有布尔读取器（`getExperimentEnabledProvider` / `getExperimentEnabled` / `oP`；`2.39` 旧符号 `$vc` / `ik` / `lM`）均已接入 `__agyOvr()`，支持通过 `Custom Flags` 面板及 `app_storage.json` 实时双向覆盖：
 
-| 读取通道（`2.42` 符号） | 实验开关名（`keyString`） | Google 原生实测快照 | 本工具网关默认基线 | 控制的前端功能与覆盖说明 |
+| 读取通道（`2.43` 符号；括号内为 `2.42` 对应符号） | 实验开关名（`keyString`） | Google 原生实测快照 | 本工具网关默认基线 | 控制的前端功能与覆盖说明 |
 |---|---|---|---|---|
-| `getExperimentEnabledProvider` + `Qj`（响应式+同步布尔） | **`enable-developer-mode`** | ❌ 关闭 | 🟢 **默认开启（解锁项）** | `Settings -> Developer` 与开发模式相关早/晚双阶段门控 |
+| `getExperimentEnabledProvider` + `getExperimentEnabled`（`2.42` 为 `Qj`，响应式+同步布尔） | **`enable-developer-mode`** | ❌ 关闭 | 🟢 **默认开启（解锁项）** | `Settings -> Developer` 与开发模式相关早/晚双阶段门控 |
 | `getExperimentEnabledProvider`（响应式布尔） | **`enable-ui-sidecars`** | ✅ **开启** | 🟢 **默认开启** | 右上角 `+ -> Extensions` 子菜单及 `sidecar://` 面板总门控 |
 | `getExperimentEnabledProvider`（响应式布尔） | **`enable-sidecars`** | ✅ **开启** | 🟢 **默认开启** | 前端 `subscribeToSidecars` 实时状态流订阅开关 |
 | `getExperimentEnabledProvider`（响应式布尔） | `jetski-sidecar-declared-permissions` | ✅ **开启** | 🟢 **默认开启** | Sidecar 插件声明式权限展示（`showDeclaredPermissions`） |
@@ -61,9 +61,9 @@
 | `DO`（React Context 次级布尔） | `deprecate-workflows` | ✅ **开启** | 🟢 **默认开启** | 旧版 Workflows 迁移提示与兼容收敛逻辑 |
 | `DO`（React Context 次级布尔） | `enable-banked-quota-resets` | 🆕 2.38 新增 | ⚪ 默认关闭 | 结转/累积配额重置（Banked Quota Resets）展示开关 |
 | `DO`（React Context 次级布尔） | `enable-trajectory-debug-in-battle-mode` | ❌ 关闭 | ⚪ 默认关闭 | 对战评测（Battle Mode）下的轨迹调试侧边视图 |
-| `Qj`（同步布尔） | `enable-notifications-settings` | ✅ **开启** | 🟢 **默认开启** | 桌面通知设置同步检查（与同名 `customFlag` 联动） |
-| `Qj`（同步布尔） | `enable-input-draft-persistence` | ❌ 关闭 | ⚪ 默认关闭 | 输入框草稿同步持久化实验开关 |
-| `Qj`（同步布尔） | `enable-i18n` | 🆕 2.42 新增 | ⚪ 默认关闭 | 国际化（i18n）界面与文案门控 |
+| `getExperimentEnabled`（`2.42` 为 `Qj`，同步布尔） | `enable-notifications-settings` | ✅ **开启** | 🟢 **默认开启** | 桌面通知设置同步检查（与同名 `customFlag` 联动） |
+| `getExperimentEnabled`（`2.42` 为 `Qj`，同步布尔） | `enable-input-draft-persistence` | ❌ 关闭 | ⚪ 默认关闭 | 输入框草稿同步持久化实验开关 |
+| `getExperimentEnabled`（`2.42` 为 `Qj`，同步布尔） | `enable-i18n` | 🆕 2.42 新增 | ⚪ 默认关闭 | 国际化（i18n）界面与文案门控 |
 | `DO`（React Context 次级布尔） | `enable-browser-subagent-v2` | ✅ **开启** | 🟢 **默认开启** | 新版浏览器子代理（Browser Subagent v2）前端协同门控 |
 | `DO`（React Context 次级布尔） | `jetski-generative-ui` | ✅ **开启** | 🟢 **默认开启** | 对话内联生成式交互组件（Generative UI）挂载支持 |
 | `DO`（React Context 次级布尔） | `cortex-snapshot-revert` | ❌ 关闭 | ⚪ 默认关闭 | 会话回退（Rewind）时的文件快照回滚实验文案与控制 |
@@ -83,9 +83,9 @@
 
 ---
 
-## 3. `FeatureManagerV2` 全部 148 项 `customFlag` 实测状态、默认基线与微调建议
+## 3. `FeatureManagerV2` `2.42` 快照全部 148 项 `customFlag` 实测状态、默认基线与微调建议
 
-以下按功能域完整列出 `antigravity 2.42.0-1` 中的全部 **148** 项 `customFlag`（`16 + 29 + 50 + 53 = 148`；本工具网关基线在其中默认开启 `20` 项 Google 原生基线项 + `enable-developer-mode`，共 **`21` 项默认开启**）。
+以下按功能域完整列出 `antigravity 2.42.0-1` 中的全部 **148** 项 `customFlag`（`16 + 29 + 50 + 53 = 148`；本工具网关基线在其中默认开启 `20` 项 Google 原生基线项 + `enable-developer-mode`，共 **`21` 项默认开启**；`2.43.0-1` 扫描结果为 **157** 项 `customFlag`，本节保留 `2.42` 快照明细）。
 
 > **图例说明**：
 > - **Google 原生实测快照**：`✅ 开启`（`disabled: false`） / `❌ 关闭`（`disabled: true`） / `⚪ 未下发`（不在 384 项快照中，等效关闭） / `🆕 2.31+ 新增` / `🆕 2.35 新增` / `🆕 2.36+ 新增` / `🆕 2.38 新增` / `🆕 2.39 新增` / `🆕 2.42 新增`（尚未重新采集对应版本 OAuth 线上快照）

@@ -126,8 +126,7 @@ const SYNTH_BUNDLE = [
   'var E1a={startIndex:-50},F1a={startIndex:-1},G1a={startIndex:0,endIndexExclusive:0}',
   'var $7a=a=>({optimisticState:{},trueState:{}}),$B=(a,b)=>{var c=[],{optimisticState:d,trueState:f}=$7a(a);return b.selector(f)}',
   'async function mla(a,b,c){return a.getCascadeTrajectoryGeneratorMetadata(Wb(dia,{cascadeId:b,generatorMetadataOffset:c}))}',
-  'function ak(a,b){return(a=a.experiments[b])?!a.disabled:!1}',
-  'var yna=class{constructor(a){this.lsClient=a;this.experimentEnabledProviders=new Map;this.stateProvider={getState:()=>({}),setState:()=>{},dispose:()=>{}};this.flagOverrideSync=new rna(async b=>{var c=e,d=e;try{d(await c(this.lsClient.setMendelFlagOverrides(Wb(yia,{overrides:b}))))}finally{c()}});}get experiments(){return this.stateProvider.getState()}getExperimentEnabledProvider(a){var b=this.experimentEnabledProviders.get(a);b||(b=ci(this.stateProvider,c=>(c=c[a])?!c.disabled:!1),this.experimentEnabledProviders.set(a,b));return b}dispose(){wna(this);this.stateProvider.dispose();}}',
+  'var yna=class{constructor(a){this.lsClient=a;this.experimentEnabledProviders=new Map;this.stateProvider={getState:()=>({}),setState:()=>{},dispose:()=>{}};this.flagOverrideSync=new rna(async b=>{var c=e,d=e;try{d(await c(this.lsClient.setMendelFlagOverrides(Wb(yia,{overrides:b}))))}finally{c()}});}get experiments(){return this.stateProvider.getState()}getExperimentEnabled(a){return(a=this.experiments[a])?!a.disabled:!1}getExperimentEnabledProvider(a){var b=this.experimentEnabledProviders.get(a);b||(b=ci(this.stateProvider,c=>(c=c[a])?!c.disabled:!1),this.experimentEnabledProviders.set(a,b));return b}dispose(){wna(this);this.stateProvider.dispose();}}',
   'var svc={getMendelFlags:async()=>g(async w=>{var x=e,y=e;try{let z=y(await x(w.getMendelFlags(Wb(Uia,{}))));return{experimentConfig:z.experimentConfig?{experiments:z.experimentConfig.experiments}:void 0}}finally{x()}})};',
   'var mN=a=>{var b=btb(),c=oLb(a);return(a=b?b[a]:c)?!a.disabled:!1};\nfunction pLb(a){if(a&&!a.disabled&&(a=Number.parseInt(a.payload?.value??"",10),!isNaN(a)))return a}var nN=(a,b)=>{var c=btb(),d=oLb(a);return b};',
   'var fgd=class{constructor(a=window.nativeStorage){this.bridge=a;this.cache=new Map;this.listeners=new Set}async init(){let c=(await this.bridge.getItems())||{};for(let [d,f]of Object.entries(c))this.cache.set(d,f)}notify(a){for(let b of this.listeners)b(a)}get(a,b){return this.cache.get(a)??b}store(a,b){this.cache.set(a,b);this.notify({[a]:b});return this.bridge.updateItems({[a]:b})}onDidChange(a){this.listeners.add(a);return()=>{this.listeners.delete(a)}}};',
@@ -591,7 +590,7 @@ test('structural anchors survive identifier re-minification, line wraps, and coa
     .replace(/\bI\./g, '$$CxPb.').replace(/var I=\{\}/g, 'var $$CxPb={}')
     .replace(/\$7a/g, '$$OptHook').replace(/\$B/g, '$$ConvHook')
     .replace(/\bE1a\b/g, '$$StepSl').replace(/\bF1a\b/g, '$$GenSl').replace(/\bG1a\b/g, '$$ExecSl')
-    .replace(/\bdia\b/g, '$$GenReqPb').replace(/\bnw\./g, '$$PortalNs.').replace(/\bak\b/g, 'syncR')
+    .replace(/\bdia\b/g, '$$GenReqPb').replace(/\bnw\./g, '$$PortalNs.').replace(/getExperimentEnabled\(/g, 'syncR(')
     .replace(/\bci\b/g, 'mapSt').replace(/\brna\b/g, 'SyncQ').replace(/\byia\b/g, 'OvrPb')
     .replace(/\bwna\b/g, 'stopT').replace(/\bmN\b/g, 'secB').replace(/\bnN\b/g, 'secI')
     .replace(/\bbtb\b/g, 'scopeFn').replace(/\boLb\b/g, 'secCache').replace(/\bhhd\b/g, 'initStore')

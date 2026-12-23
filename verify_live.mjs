@@ -4,7 +4,7 @@
  *
  * Starts `language_server` in `--standalone` mode on a random local loopback
  * port with an isolated temporary `--gemini_dir` and `--web_bundle_path`
- * pointing at the patched Web UI directory. Verifies over loopback HTTPS that
+ * pointing at the patched Web UI directory. Verifies over loopback HTTP(S) that
  * the engine serves the patched frontend (`index.html`, `main.js`) and reports
  * `sidecars.enabled = true`, then cleanly stops the engine and deletes the
  * temporary directory.
@@ -29,6 +29,7 @@
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import http from 'node:http';
 import https from 'node:https';
 import os from 'node:os';
 import path from 'node:path';
@@ -66,16 +67,17 @@ function parseCli(argv) {
   return { binary: values.binary ?? `${DEFAULT_INSTALL_DIR}/resources/bin/language_server`, uiDir: values['ui-dir'] ?? path.join(os.homedir(), '.local/share/antigravity-externalui'), timeoutMs, help: values.help ?? false };
 }
 
-function loopbackHttps(port, reqPath, { method = 'GET', headers = {}, body = null, timeoutMs = 10000 } = {}) {
+function loopbackRequest(scheme, port, reqPath, { method = 'GET', headers = {}, body = null, timeoutMs = 10000 } = {}) {
+  const transport = scheme === 'https' ? https : http;
   return new Promise((resolve, reject) => {
-    const req = https.request(
+    const req = transport.request(
       {
         hostname: '127.0.0.1',
         port,
         path: reqPath,
         method,
         headers,
-        rejectUnauthorized: false,
+        ...(scheme === 'https' ? { rejectUnauthorized: false } : {}),
       },
       (res) => {
         const chunks = [];
@@ -92,7 +94,7 @@ function loopbackHttps(port, reqPath, { method = 'GET', headers = {}, body = nul
   });
 }
 
-function waitForHttpsPort(proc, timeoutMs) {
+function waitForLoopbackPort(proc, timeoutMs) {
   return new Promise((resolve, reject) => {
     let stderrBuf = '';
     let settled = false;
@@ -120,7 +122,7 @@ function waitForHttpsPort(proc, timeoutMs) {
     const timer = setTimeout(() => {
       fail(
         startupError(
-          `language_server did not report an HTTPS port within ${timeoutMs} ms` +
+          `language_server did not report an HTTP(S) port within ${timeoutMs} ms` +
             (stderrBuf ? `\n--- engine output ---\n${stderrBuf.slice(-2000)}` : '')
         )
       );
@@ -128,8 +130,8 @@ function waitForHttpsPort(proc, timeoutMs) {
 
     const onData = (chunk) => {
       stderrBuf += chunk.toString('utf8');
-      const m = /listening on \w+ port at (\d+) for HTTPS/i.exec(stderrBuf);
-      if (m) succeed(Number(m[1]));
+      const m = /listening on \w+ port at (\d+) for (HTTPS|HTTP)/i.exec(stderrBuf);
+      if (m) succeed({ scheme: m[2].toLowerCase(), port: Number(m[1]) });
     };
     const onExit = (code, sig) => {
       fail(
@@ -211,18 +213,18 @@ export async function runLiveVerification(opts) {
       }
     );
 
-    const httpsPort = await waitForHttpsPort(proc, opts.timeoutMs);
-    console.log(`engine     : started pid=${proc.pid}, loopback https=127.0.0.1:${httpsPort}`);
+    const { scheme, port } = await waitForLoopbackPort(proc, opts.timeoutMs);
+    console.log(`engine     : started pid=${proc.pid}, loopback ${scheme}=127.0.0.1:${port}`);
 
     // 1. Check index.html
-    const idxRes = await loopbackHttps(httpsPort, '/');
+    const idxRes = await loopbackRequest(scheme, port, '/');
     if (idxRes.status !== 200 || !idxRes.body.toString('utf8').includes('main.js')) {
       throw new Error(`GET / unexpected response: HTTP ${idxRes.status}`);
     }
     console.log(`GET /      : HTTP ${idxRes.status} (${idxRes.body.length} bytes)`);
 
     // 2. Check served main.js matches patched bundle and passes all assertions
-    const jsRes = await loopbackHttps(httpsPort, '/main.js', { timeoutMs: 15000 });
+    const jsRes = await loopbackRequest(scheme, port, '/main.js', { timeoutMs: 15000 });
     if (jsRes.status !== 200) {
       throw new Error(`GET /main.js failed: HTTP ${jsRes.status}`);
     }
@@ -266,8 +268,9 @@ export async function runLiveVerification(opts) {
     console.log(`GET /main  : HTTP 200 (${jsRes.body.length.toLocaleString()} bytes, sha256=${servedSha.slice(0, 16)}...)`);
 
     // 3. Check Connect RPC GetServerConfiguration
-    const rpcRes = await loopbackHttps(
-      httpsPort,
+    const rpcRes = await loopbackRequest(
+      scheme,
+      port,
       '/exa.language_server_pb.LanguageServerService/GetServerConfiguration',
       {
         method: 'POST',

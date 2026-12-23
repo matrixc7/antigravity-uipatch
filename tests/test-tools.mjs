@@ -45,14 +45,13 @@ test('parseFrontendFlags extracts customFlag literals, decorator params, include
 
 test('parseFrontendFlags resolves Closure-minified method readers, $-prefixed hooks, scoped secondary hooks, line wraps, and coalesced declarations', () => {
   const sample = `
-    function ak(a,b){return(a=a.experiments[b])?\n!a.disabled:!1}
     function bk(a){var b=Yj(),\nc=b.experimentStringProviders.get(a);return c}
-    var yna=class{getExperimentEnabledProvider(a){var b=\nthis.experimentEnabledProviders.get(a);return b}};
+    var yna=class{getExperimentEnabled(a){return(a=this.experiments[a])?\n!a.disabled:!1}getExperimentEnabledProvider(a){var b=\nthis.experimentEnabledProviders.get(a);return b}};
     var $lc=a=>{var b=btb(),c;if(b)var d=void 0;else a:{try{d=Yj();break a}catch{}d=void 0}var f=(c=d)==null?void 0:c.getExperimentEnabledProvider(a);return f};
     var mN=a=>{var b=btb(),c=oLb(a);return(a=b?b[a]:c)?!a.disabled:!1};
     function pLb(a){if(a&&!a.disabled&&(a=Number.parseInt(a.payload?.value??"",10),!isNaN(a)))return a}
     var nN=(a,b)=>{var c=btb(),d=oLb(a);return b};
-    const u1=ak(x,"enable-developer-mode");
+    const u1=Yj().getExperimentEnabled("enable-developer-mode");
     const u2=Yj().getExperimentEnabledProvider("enable-ui-sidecars");
     const u3=$lc("deprecate-workflows");
     const u4=($lc("enable-banked-quota-resets"));
@@ -65,7 +64,7 @@ test('parseFrontendFlags resolves Closure-minified method readers, $-prefixed ho
   assert.deepEqual(symbols, {
     reactSym: 'getExperimentEnabledProvider',
     hookSym: '$lc',
-    syncSym: 'ak',
+    syncSym: 'getExperimentEnabled',
     secBoolSym: 'mN',
     secIntSym: 'nN',
     strSym: 'bk',

@@ -8,10 +8,10 @@
  *   1. `FeatureManagerV2` `customFlag` gates (literal + parameter-passed) and
  *      direct `customFlags.includes(...)` checks, mapped to gated feature keys.
  *   2. Direct `MendelExperimentProvider` & secondary Mendel readers (resolved
- *      dynamically by structural signature; current 2.42 symbols shown as examples,
+ *      dynamically by structural signature; current 2.43 symbols shown as examples,
  *      with 2.39 legacy signatures still recognized):
  *      - `getExperimentEnabledProvider(flag)` : reactive boolean providers
- *      - `Qj(provider, flag)`                  : synchronous boolean checks
+ *      - `getExperimentEnabled(flag)`          : synchronous boolean checks (2.43+; earlier `Qj(provider, flag)`)
  *      - `DO(flag)`                            : scoped React Context secondary boolean hook
  *      - `EO(flag, defaultInt)`                : scoped React Context secondary integer hook
  *      - `Sj(flag)`                            : string payload providers
@@ -122,7 +122,7 @@ export function parseFrontendFlags(js) {
 
   scan(reactSym, new RegExp(`(?:\\?\\.|\\.)\\s*${escapeRe(reactSym || '')}\\s*\\(\\s*"([^"]+)"\\s*\\)`, 'g'), `${reactSym} (reactive bool)`);
   scan(hookSym, new RegExp(`${identPrefix(hookSym || '')}\\s*\\(\\s*"([^"]+)"\\s*\\)`, 'g'), `${hookSym} (reactive hook)`);
-  scan(syncSym, new RegExp(`${identPrefix(syncSym || '')}\\s*\\(\\s*[A-Za-z0-9_$]+(?:\\(\\))?\\s*,\\s*"([^"]+)"\\s*\\)`, 'g'), `${syncSym} (sync bool)`);
+  scan(syncSym, new RegExp(`(?:\\.|\\?\\.)\\s*${escapeRe(syncSym || '')}\\s*\\(\\s*"([^"]+)"\\s*\\)`, 'g'), `${syncSym} (sync bool)`);
   scan(secBoolSym, new RegExp(`${identPrefix(secBoolSym || '')}\\s*\\(\\s*"([^"]+)"\\s*\\)`, 'g'), `${secBoolSym} (rpc bool hook)`);
   scan(secIntSym, new RegExp(`${identPrefix(secIntSym || '')}\\s*\\(\\s*"([^"]+)"\\s*,`, 'g'), `${secIntSym} (rpc int hook)`);
   scan(strSym, new RegExp(`${identPrefix(strSym || '')}\\s*\\(\\s*"([^"]+)"\\s*\\)`, 'g'), `${strSym} (string payload)`);

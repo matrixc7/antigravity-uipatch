@@ -1,6 +1,6 @@
 # 技术报告：Mendel 实验开关门控机制与本地注入路径实测取证
 
-> **取证对象**：Antigravity 桌面端应用 `2.31.0-1`（Electron `44.9.1`，`language_server` `Built at CL: 1017595969`，Linux x86-64；线上 OAuth 实验表基线首次采集自 `2.29.1-1` / `CL 1015941558` 并在 `2.31.0-1` 逐键复核；三轨门控架构与 Electron Fuse 结论在 `2.39.0-1` / `CL 1038497264` 与 `2.42.0-1` / `CL 1047352452` 下复核依然成立；其中 `2.38+` 在轨道 A/C 钩子新增了 `conversationBackendScope` 上下文查询，`2.42+` 进一步改为 React Context + provider Hook 适配器，桌面端默认 `feature: null`）。
+> **取证对象**：Antigravity 桌面端应用 `2.31.0-1`（Electron `44.9.1`，`language_server` `Built at CL: 1017595969`，Linux x86-64；线上 OAuth 实验表基线首次采集自 `2.29.1-1` / `CL 1015941558` 并在 `2.31.0-1` 逐键复核；三轨门控架构与 Electron Fuse 结论在 `2.39.0-1` / `CL 1038497264`、`2.42.0-1` / `CL 1047352452` 与 `2.43.0-1` / `CL 1051015951` 下复核依然成立；其中 `2.38+` 在轨道 A/C 钩子新增了 `conversationBackendScope` 上下文查询，`2.42+` 进一步改为 React Context + provider Hook 适配器，`2.43+` 将同步布尔自由函数内联为 `getExperimentEnabled()` 方法，桌面端默认 `feature: null`）。
 > **测试环境**：企业网关模式（`~/.gemini/config/config.json` 配置 `gateway.enabled: true`，`wireProtocol: "openai"`）、隔离 Google OAuth 原生账号沙盒实例与独立回环实例（`--standalone --gemini_dir <isolated>`）。
 > **通俗导读**：如需快速了解结论与日常用法，请参阅 [《原理与使用指南》](overview-and-guide.md)。
 
@@ -69,8 +69,8 @@ language_server (Go, --https_server_port 0 -> https://127.0.0.1:<随机端口>)
 
 1. **轨道 A / C 覆盖断路**：
    - 轨道 B（`mna(v, n)`）在前端本地合并基线 `v` 与 `storageService` 覆盖表 `n`，因此对常规 `customFlag` 立即生效；
-   - 但轨道 A（`2.39`：`Ii` / `CKc` / `Hi`；`2.42`：`getExperimentEnabledProvider` / `DO` / `Qj`）与轨道 C（`2.39`：`IT`；`2.42`：`DO`）直接读取实验对象的 `!d.disabled`，原版依赖 `Tla.flagOverrideSync`（`2.42` 为 `rpa.flagOverrideSync` / `npa`）调用后端 `SetMendelFlagOverrides` RPC 来更新内存字典。由于公开构建中 `dev_mode == false`，该 RPC 恒定返回 `permission_denied`，导致用户在面板中拨动 `enable-ui-sidecars` 或 `enable-browser-subagent-v2` 时轨道 A/C 无法响应。
-   - **修补方式**：在不篡改 `stateProvider` 原始基线（保证 `enabledByDefault` 与 `Reset overrides` 语义准确）的前提下，为直读与次级读取器（`Hi` / `Ii` / `IT`，以及 `2.42` 的 `Qj` / `getExperimentEnabledProvider` / `DO`）接入纯前端覆盖查询 `__agyOvr()`；在 `Tla`（`2.42` 为 `rpa`）构造时通过 `__agyRegisterNotifier()` 注册状态刷新订阅者（于 `dispose()` 自动注销）并包装 `flagOverrideSync.set()`，使每次本地覆盖更新立即通知全体响应式订阅者重绘（完全解耦 `Mla` / `npa` RPC 队列）。
+   - 但轨道 A（`2.39`：`Ii` / `CKc` / `Hi`；`2.42`：`getExperimentEnabledProvider` / `DO` / `Qj`；`2.43`：`getExperimentEnabledProvider` / `oP` / `getExperimentEnabled`）与轨道 C（`2.39`：`IT`；`2.42`：`DO`；`2.43`：`oP`）直接读取实验对象的 `!d.disabled`，原版依赖 `Tla.flagOverrideSync`（`2.42` 为 `rpa.flagOverrideSync` / `npa`，`2.43` 为 `Apa`）调用后端 `SetMendelFlagOverrides` RPC 来更新内存字典。由于公开构建中 `dev_mode == false`，该 RPC 恒定返回 `permission_denied`，导致用户在面板中拨动 `enable-ui-sidecars` 或 `enable-browser-subagent-v2` 时轨道 A/C 无法响应。
+   - **修补方式**：在不篡改 `stateProvider` 原始基线（保证 `enabledByDefault` 与 `Reset overrides` 语义准确）的前提下，为直读与次级读取器（`Hi` / `Ii` / `IT`，以及 `2.42` 的 `Qj` / `getExperimentEnabledProvider` / `DO`、`2.43` 的 `getExperimentEnabled()` / `getExperimentEnabledProvider` / `oP`）接入纯前端覆盖查询 `__agyOvr()`；在 `Tla`（`2.42` 为 `rpa`，`2.43` 为 `Apa`）构造时通过 `__agyRegisterNotifier()` 注册状态刷新订阅者（于 `dispose()` 自动注销）并包装 `flagOverrideSync.set()`，使每次本地覆盖更新立即通知全体响应式订阅者重绘（完全解耦 `Mla` / `npa` RPC 队列）。
 2. **启动早期时序对齐**：
    - 由于 `Gi = new Tla(v.lsClient)` 的启动略早于 `getAppVariant()` 初始化 `hhd()`（`clientStorageFeature`），若 `Ola()` 先返回而尚未加载磁盘覆盖，早期同步/响应式订阅会短暂读到未覆盖基线。
    - **修补方式**：在 `Ola()` 返回前先 `await __agyHydrateDevStorage()` 从 `window.nativeStorage.getItems()` 预热覆盖字典，随后在 `hhd()` 完成初始化时通过 `__agyBindStorage()` 无缝接管 `storageService` 的同步缓存与 `onDidChange` 监听流。

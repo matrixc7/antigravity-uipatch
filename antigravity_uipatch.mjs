@@ -38,20 +38,21 @@
  *    unique AST/property signatures and validating output via V8 `vm.Script`):
  *    - `mendel-native-baseline`: pre-hydrates `jetski.developer.customFlagOverrides`
  *      from `window.nativeStorage` (`~/.config/Antigravity/app_storage.json`)
- *      before resolving the primary Mendel fetcher (`Ola()` in 2.39, `ppa()` in 2.42);
- *      when `GetMendelFlags` returns `{}` (Gateway Mode), seeds
+ *      before resolving the primary Mendel fetcher (`Ola()` in 2.39, `ppa()` in 2.42,
+ *      `Cpa()` in 2.43); when `GetMendelFlags` returns `{}` (Gateway Mode), seeds
  *      `MendelExperimentProvider` with the empirically verified Google Native OAuth
- *      baseline pruned against 2.39 and revalidated against 2.42
+ *      baseline pruned against 2.39 and revalidated against 2.42 / 2.43
  *      (26 boolean flags + 7 string-payload flags) plus `FLAGS`
  *      (`enable-developer-mode`); when signed in with Google Native OAuth
  *      (`list.length > 0`), preserves the live server table intact and only
  *      ensures `FLAGS` are ON.
  *    - `mendel-service-wrapper`: feeds the secondary `getMendelFlags` wrapper
- *      (2.39 `IT` / `JT`, 2.42 `DO` / `EO` hooks) through the same resolver + normalizer.
+ *      (2.39 `IT` / `JT`, 2.42 `DO` / `EO`, 2.43 `oP` / `pP` hooks) through the same resolver + normalizer.
  *    - `mendel-local-overrides`: binds `clientStorageFeature` (`hhd()` in 2.39,
- *      `k3e(a,b)` in 2.42) and `flagOverrideSync` (`Mla` / `npa`) so direct Mendel
- *      boolean readers (`Hi`, `Ii`, `IT`; 2.42 `Qj`, `getExperimentEnabledProvider`,
- *      `DO`) honor bidirectional `customFlagOverrides` toggles immediately
+ *      `k3e(a,b)` in 2.42, `H2e(a,b)` in 2.43) and `flagOverrideSync` (`Mla` /
+ *      `npa` / `Apa`) so direct Mendel boolean readers (`Hi`, `Ii`, `IT`; 2.42 `Qj`,
+ *      `getExperimentEnabledProvider`, `DO`; 2.43 `getExperimentEnabled()`,
+ *      `getExperimentEnabledProvider`, `oP`) honor bidirectional `customFlagOverrides` toggles immediately
  *      without mutating `baselineRuntimeEnvironment`, exposes `lsClient` as
  *      `globalThis.__agyLsClient` for lightweight telemetry hydration, and seeds
  *      `contextUsageIndicatorEnabled="true"` once when unset.

@@ -6,8 +6,8 @@
 
 - `antigravity_uipatch.mjs`：CLI 入口、原子文件写入、备份配对、目录切换与 Pacman Hook 物理祖先链检查。
 - `lib/archive.mjs`：IEEE 802.3 CRC32（优先内置 `zlib.crc32`，低版本查表回退）、内嵌 ZIP 扫描与解压、尾部追加式 ASAR 读写与内容配对校验。
-- `lib/flags.mjs`：共享常量、按 `2.39` 裁剪并经 `2.42` 复核的静态基线（`26` 项布尔 + `7` 项字符串）、`FLAGS`（`enable-developer-mode`）、`flexRe` 折行正则工具及与 `tools/inspect_flags.mjs` 共用的 Mendel 锚点正则（含 `2.42+` React Context 次级读取器锚点）。
-- `lib/patches.mjs`：5 处 `>= 2.39` `main.js` 结构化锚点补丁（兼容 `2.42+` 新签名）、括号匹配定位、批量补丁调度与 `vm.Script` 语法预检。
+- `lib/flags.mjs`：共享常量、按 `2.39` 裁剪并经 `2.42` / `2.43` 复核的静态基线（`26` 项布尔 + `7` 项字符串）、`FLAGS`（`enable-developer-mode`）、`flexRe` 折行正则工具及与 `tools/inspect_flags.mjs` 共用的 Mendel 锚点正则（含 `2.42+` React Context 次级读取器与 `2.43+` `getExperimentEnabled()` 同步方法锚点）。
+- `lib/patches.mjs`：5 处 `>= 2.39` `main.js` 结构化锚点补丁（兼容 `2.42+` / `2.43+` 新签名）、括号匹配定位、批量补丁调度与 `vm.Script` 语法预检。
 - `lib/runtime-mendel.mjs`：注入渲染进程的 Mendel 运行时与向上可滚动 Flag Picker 组件（独立 ES2022 函数，经 `.toString()` 序列化注入）。
 - `lib/runtime-indicator.mjs`：注入渲染进程的上下文用量与推理遥测指示器（平铺导出指标计算纯函数以便直调测试，注入时拼接进 IIFE）。
 
@@ -115,7 +115,7 @@ Electron 的 `app.asar` 采用 Chromium Pickle 封装的定长前导头 + JSON �
 
 1. **启动期异步预热**：在主实验表返回前读取 `window.nativeStorage.getItems()` 中的 `jetski.developer.customFlagOverrides`，带 `2000ms` 超时保护；抛错或超时后复位以便后续重试；若 `clientStorageFeature` 已先完成绑定，预热快照自动让位。不再维护 `8000ms` 宽限期或旧版 `window.localStorage` 回退迁移。
 2. **基线归一化**：通过捕获到的 Protobuf 消息构造器构造合法 `ExperimentWithVariantSchema` 实例：
-   - **当输入列表为空 `[]`**：回退构造按 `2.39` 实测裁剪并经 `2.42` 复核后的 **26 项前端布尔开关** + **7 项字符串载荷配置** + **`enable-developer-mode`**；
+   - **当输入列表为空 `[]`**：回退构造按 `2.39` 实测裁剪并经 `2.42` / `2.43` 复核后的 **26 项前端布尔开关** + **7 项字符串载荷配置** + **`enable-developer-mode`**；
    - **当输入列表非空**：原样保留云端下发的完整实验列表，仅确保 `enable-developer-mode` 处于 `disabled: false`。
 3. **双通道共享解析策略**：成功且非空时更新缓存并原样返回；成功但为空数组 `[]` 时清空缓存并回退静态基线；请求抛错或缺少 `experimentConfig` 时保留上一次成功的实时表。
 
@@ -129,18 +129,18 @@ Electron 的 `app.asar` 采用 Chromium Pickle 封装的定长前导头 + JSON �
 
 ### 4.3 补丁 3：`mendel-local-overrides`（全通道双向覆盖响应 + `clientStorageFeature` 实时绑定）
 
-`antigravity 2.31` 引入了内置的 `clientStorageFeature`（`2.39` 由 `hhd()` 初始化 `fgd(window.nativeStorage)`，`2.42` 由 `k3e(a,b)` 初始化；将 `usePersistentState` 钩子 `jj(...)` 持久化至 `~/.config/Antigravity/app_storage.json`），从而原生解决了 `FeatureManagerV2` 常规 `customFlag` 跨随机端口保留的问题；但**全部直读与次级 Mendel 布尔通道**（`2.39`：`Hi`、`Ii`、`CKc`、`IT`；`2.42`：`Qj`、`getExperimentEnabledProvider`、`DO`）依然直接读取实验对象的 `!d.disabled`，且原版更新路径依赖被后端 `dev_mode == false` 硬性拒绝的 `SetMendelFlagOverrides` RPC，导致在面板中拨动 `enable-ui-sidecars`、`enable-browser-subagent-v2` 等开关时直读通道完全无响应。
+`antigravity 2.31` 引入了内置的 `clientStorageFeature`（`2.39` 由 `hhd()` 初始化 `fgd(window.nativeStorage)`，`2.42` 由 `k3e(a,b)` 初始化，`2.43` 由 `H2e(a,b)` 初始化；将 `usePersistentState` 钩子 `jj(...)` 持久化至 `~/.config/Antigravity/app_storage.json`），从而原生解决了 `FeatureManagerV2` 常规 `customFlag` 跨随机端口保留的问题；但**全部直读与次级 Mendel 布尔通道**（`2.39`：`Hi`、`Ii`、`CKc`、`IT`；`2.42`：`Qj`、`getExperimentEnabledProvider`、`DO`；`2.43`：`getExperimentEnabled()`、`getExperimentEnabledProvider`、`oP`）依然直接读取实验对象的 `!d.disabled`，且原版更新路径依赖被后端 `dev_mode == false` 硬性拒绝的 `SetMendelFlagOverrides` RPC，导致在面板中拨动 `enable-ui-sidecars`、`enable-browser-subagent-v2` 等开关时直读通道完全无响应。
 
 `PATCH_MENDEL_OVERRIDES` 精确匹配并改写 **6 个唯一结构化锚点**，在不与上游 `fgd` 竞争写入 `app_storage.json` 的前提下打通全通道实时覆盖：
 
 | 结构锚点标识 | 原版代码特征（`2.31` 符号） | 补丁改写逻辑与作用 |
 |---|---|---|
-| `syncBool`（主锚点） | `function Hi(a,b){return(a=a.experiments[b])?!a.disabled:!1}` | 外包 `__agyOvr(b, ...)`，使同步布尔读取优先采纳本地覆盖值 |
+| `syncBool`（主锚点） | `2.39`–`2.42` 自由函数 `function Hi(a,b){return(a=a.experiments[b])?!a.disabled:!1}`（`2.42` 为 `Qj`）；`2.43+` 内联为 `MendelExperimentProvider.getExperimentEnabled(a){return(a=this.experiments[a])?!a.disabled:!1}` | 按当前代际锚点替换方法/函数体，外包 `__agyOvr(key, ...)`，使同步布尔读取优先采纳本地覆盖值 |
 | `reactiveBool` | `2.38+` 类方法 `getExperimentEnabledProvider(a)` 内 `ci(this.stateProvider,c=>(c=c[a])?!c.disabled:!1)` | 通过结构正则动态捕获变量名并外包 `__agyOvr(...)`，使全部响应式布尔流实时响应覆盖（不篡改 `stateProvider` 基线字典） |
 | `flagOverrideSync` | `Tla` 构造器内 `this.flagOverrideSync=new Mla(...)`；`2.42+` 为 `new npa(async c=>{...}, b?.onFlagOverridesApplied)`（变量名随 Closure 重混淆） | 记录 `globalThis.__agyLsClient = __agySelf.lsClient`（供遥测指示器增量拉取统计），注册刷新回调至 `this.__agyDisposeNotifier`，保留构造器附加参数（如 `onFlagOverridesApplied`），包装 `this.flagOverrideSync.set(m)` 使其在入队 RPC 前同步调用 `__agySetOvrMap(m)` 触发即时通知，并在 best-effort RPC 前后刷新 `stateProvider`（内层 `try/catch` 吞掉预期的 `permission_denied`） |
 | `providerDispose` | `Tla.prototype.dispose()` | 在释放 `stateProvider` 前自动调用 `this.__agyDisposeNotifier()`，避免多实例重建时残留回调 |
-| `secondaryBool` | `2.38+` 含作用域查询 `var mN=a=>{...};`、`2.39+` 逗号合并声明 `,lM=a=>{var b=qvb(),c=aQb(a);return(a=b?b[a]:c)?!a.disabled:!1};`（与整型 Hook 间可隔辅助解析函数），或 `2.42+` React Context 适配器 `var DO=a=>{var b=(0,H.useContext)(oI)?.scope?.experiments,...}`（与整型 Hook `EO` 以逗号合并声明） | 断言唯一命中 `1` 次，捕获并原样保留 `var`/`let`/`const` 或 `,` 声明前缀与 React Hooks 调用，在最终布尔返回处外包 `__agyOvr(...)`（遵守 Hooks 调用顺序规则），使次级通道布尔读取同样响应本地覆盖 |
-| `storageInit` | `async function hhd(a){...}`（`2.42+` 为 `async function k3e(a,b){...}`） | 通过函数头跳板外包 `__agyBindStorage(await __agyRawStorageInit(...))` 并完整转发所有参数（保留 `isTrustedHubOrigin` 等第二参数语义）：在 `storageService` 初始化完成后立即同步当前 `customFlagOverrides`、首次未设置时默认写入 `contextUsageIndicatorEnabled = "true"`（用户手动关闭后永久保留），并订阅 `storageService.onDidChange` |
+| `secondaryBool` | `2.38+` 含作用域查询 `var mN=a=>{...};`、`2.39+` 逗号合并声明 `,lM=a=>{var b=qvb(),c=aQb(a);return(a=b?b[a]:c)?!a.disabled:!1};`（与整型 Hook 间可隔辅助解析函数），或 `2.42+` React Context 适配器 `var DO=a=>{var b=(0,H.useContext)(oI)?.scope?.experiments,...}`（`2.43` 为 `var oP=a=>{...}`，与整型 Hook `pP` 以逗号合并声明） | 断言唯一命中 `1` 次，捕获并原样保留 `var`/`let`/`const` 或 `,` 声明前缀与 React Hooks 调用，在最终布尔返回处外包 `__agyOvr(...)`（遵守 Hooks 调用顺序规则），使次级通道布尔读取同样响应本地覆盖 |
+| `storageInit` | `async function hhd(a){...}`（`2.42+` 为 `async function k3e(a,b){...}`，`2.43` 为 `H2e(a,b)`） | 通过函数头跳板外包 `__agyBindStorage(await __agyRawStorageInit(...))` 并完整转发所有参数（保留 `isTrustedHubOrigin` 等第二参数语义）：在 `storageService` 初始化完成后立即同步当前 `customFlagOverrides`、首次未设置时默认写入 `contextUsageIndicatorEnabled = "true"`（用户手动关闭后永久保留），并订阅 `storageService.onDidChange` |
 
 ### 4.4 补丁 4：`flag-picker-scrollable`（`Developer` 面板向上可滚动开关选择器）
 

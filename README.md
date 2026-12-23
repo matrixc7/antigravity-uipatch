@@ -96,7 +96,7 @@ sudo node /usr/local/share/antigravity-uipatch/antigravity_uipatch.mjs pacman-ho
 
 - **适用范围**：Linux x86-64 版 Antigravity 桌面端，仅需 Node.js `>= 18.3` 标准库。
 - **版本支持与 Tag**：
-  - `main`：持续维护分支，支持 `antigravity >= 2.39`（已验证 `2.39.0-1` / `CL 1038497264` 与 `2.42.0-1` / `CL 1047352452`，同时兼容 `2.39`–`2.41` 与 `2.42+` 的锚点结构）。
+  - `main`：持续维护分支，支持 `antigravity >= 2.39`（已验证 `2.39.0-1` / `CL 1038497264`、`2.42.0-1` / `CL 1047352452` 与 `2.43.0-1` / `CL 1051015951`，同时兼容 `2.39`–`2.42` 与 `2.43+` 的锚点结构）。
   - `v2.41`：历史归档里程碑，覆盖 `2.39`–`2.41.2`（`CL 1045694864`）。
   - `v2.38`：历史归档里程碑，覆盖 `2.31`–`2.38`（`CL 1035709027`）。
   - `v2.37`：历史归档里程碑，覆盖 `2.31`–`2.37`（`CL 1033035865`）。
@@ -114,7 +114,7 @@ sudo node /usr/local/share/antigravity-uipatch/antigravity_uipatch.mjs pacman-ho
 | 文档 | 内容概要 |
 |---|---|
 | **[《原理与使用指南》](docs/overview-and-guide.md)** | 三层架构导读、上下文与输出速率指示器各指标定义、实机现象问答与模式对比 |
-| **[《实验特性开关全景目录》](docs/custom-flags-catalog.md)** | `2.42.0-1` 全部 `148` 项 `customFlag` 与 `31` 个直读实验键的基线状态与微调建议 |
+| **[《实验特性开关全景目录》](docs/custom-flags-catalog.md)** | `2.42.0-1` 快照收录的 `148` 项 `customFlag` 与直读实验键的基线状态与微调建议（`2.43.0-1` 扫描结果：`157` 项 `customFlag` 与 `41` 组直读读取点 / `37` 个唯一实验键） |
 | **[《CLI 命令参考、安全机制与支持契约》](docs/cli-and-support-scope.md)** | 全部命令选项、`.desktop` 与 Pacman Hook 配置、验证工具、安全边界与退出码契约 |
 | **[《补丁架构与脚本实现详解》](docs/patch-internals.md)** | 尾部追加式 ASAR 重打包、内嵌 ZIP 解析、`main.js` 五处前端补丁与遥测逆向细节 |
 | **[《Mendel 门控取证报告》](docs/mechanism-mendel-gating.md)** | 前端三轨门控调用链、OAuth 线上快照对比、候选注入路径实测与 Electron Fuses 分析 |
